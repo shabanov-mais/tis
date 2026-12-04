@@ -10,6 +10,11 @@ public class SubTask
     public AppUser? CompletedBy { get; set; }
     public string Title { get; set; } = string.Empty;
     public bool IsCompleted { get; set; } = false;
+    public SubTaskApprovalStatus ApprovalStatus { get; set; } = SubTaskApprovalStatus.NotSubmitted;
+    public Guid? SubmittedById { get; set; }
+    public DateTime? SubmittedAt { get; set; }
+    public Guid? ReviewedById { get; set; }
+    public DateTime? ReviewedAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 

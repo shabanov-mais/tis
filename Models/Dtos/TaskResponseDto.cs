@@ -49,14 +49,24 @@ public class SubTaskDto
     public Guid Id { get; set; }
     public string Title { get; set; } = string.Empty;
     public bool IsCompleted { get; set; }
+    public string ApprovalStatus { get; set; } = nameof(SubTaskApprovalStatus.NotSubmitted);
     public DateTime CreatedAt { get; set; }
     public Guid? AssigneeId { get; set; }
     public string? AssigneeName { get; set; }
     public string? AssigneeLogin { get; set; }
     public List<SubTaskAssigneeDto> Assignees { get; set; } = [];
+    public Guid? SubmittedById { get; set; }
+    public DateTime? SubmittedAt { get; set; }
+    public Guid? ReviewedById { get; set; }
+    public DateTime? ReviewedAt { get; set; }
     public Guid? CompletedById { get; set; }
     public string? CompletedByName { get; set; }
     public string? CompletedByLogin { get; set; }
+}
+
+public class ReviewSubTaskDto
+{
+    public bool Approve { get; set; }
 }
 
 public class SubTaskAssigneeDto

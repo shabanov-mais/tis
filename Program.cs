@@ -253,6 +253,13 @@ namespace TaskApi
                 // SQLite üçün SubTasks — ayrıca icraçı
                 try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE SubTasks ADD COLUMN AssigneeId TEXT NULL;"); } catch { }
                 try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE SubTasks ADD COLUMN CompletedById TEXT NULL;"); } catch { }
+                try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE SubTasks ADD COLUMN ApprovalStatus INTEGER NOT NULL DEFAULT 0;"); } catch { }
+                try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE SubTasks ADD COLUMN SubmittedById TEXT NULL;"); } catch { }
+                try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE SubTasks ADD COLUMN SubmittedAt TEXT NULL;"); } catch { }
+                try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE SubTasks ADD COLUMN ReviewedById TEXT NULL;"); } catch { }
+                try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE SubTasks ADD COLUMN ReviewedAt TEXT NULL;"); } catch { }
+                await db.Database.ExecuteSqlRawAsync(
+                    "UPDATE SubTasks SET ApprovalStatus = 3 WHERE IsCompleted = 1 AND ApprovalStatus = 0;");
                 await db.Database.ExecuteSqlRawAsync(@"
                     CREATE TABLE IF NOT EXISTS SubTaskAssignments (
                         SubTaskId TEXT NOT NULL,

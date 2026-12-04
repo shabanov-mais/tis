@@ -139,7 +139,21 @@ public class TasksController : ControllerBase
     [HttpPatch("{id}/subtasks/{subTaskId}/toggle")]
     public async Task<IActionResult> ToggleSubTask(Guid id, Guid subTaskId)
     {
-        var result = await _taskService.ToggleSubTaskAsync(id, subTaskId, CurrentUserId);
+        var result = await _taskService.SubmitSubTaskAsync(id, subTaskId, CurrentUserId);
+        return Ok(result);
+    }
+
+    [HttpPost("{id}/subtasks/{subTaskId}/submit")]
+    public async Task<IActionResult> SubmitSubTask(Guid id, Guid subTaskId)
+    {
+        var result = await _taskService.SubmitSubTaskAsync(id, subTaskId, CurrentUserId);
+        return Ok(result);
+    }
+
+    [HttpPatch("{id}/subtasks/{subTaskId}/review")]
+    public async Task<IActionResult> ReviewSubTask(Guid id, Guid subTaskId, [FromBody] ReviewSubTaskDto dto)
+    {
+        var result = await _taskService.ReviewSubTaskAsync(id, subTaskId, CurrentUserId, dto.Approve);
         return Ok(result);
     }
 

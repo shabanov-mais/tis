@@ -416,7 +416,14 @@ public class TaskService : ITaskService
         _context.SubTasks.Add(subTask);
         await _context.SaveChangesAsync();
 
-        return new SubTaskDto { Id = subTask.Id, Title = subTask.Title, IsCompleted = subTask.IsCompleted, CreatedAt = subTask.CreatedAt };
+        return new SubTaskDto
+        {
+            Id = subTask.Id,
+            Title = subTask.Title,
+            IsCompleted = subTask.IsCompleted,
+            ApprovalStatus = subTask.ApprovalStatus.ToString(),
+            CreatedAt = subTask.CreatedAt
+        };
     }
 
     public async Task<SubTaskDto> UpdateSubTaskAsync(Guid taskId, Guid subTaskId, Guid requesterId, string title)
@@ -436,7 +443,14 @@ public class TaskService : ITaskService
         subTask.Title = title.Trim();
         await _context.SaveChangesAsync();
 
-        return new SubTaskDto { Id = subTask.Id, Title = subTask.Title, IsCompleted = subTask.IsCompleted, CreatedAt = subTask.CreatedAt };
+        return new SubTaskDto
+        {
+            Id = subTask.Id,
+            Title = subTask.Title,
+            IsCompleted = subTask.IsCompleted,
+            ApprovalStatus = subTask.ApprovalStatus.ToString(),
+            CreatedAt = subTask.CreatedAt
+        };
     }
 
     public async Task<SubTaskDto> AssignSubTaskAsync(Guid taskId, Guid subTaskId, Guid requesterId, List<Guid> assigneeIds)
@@ -505,6 +519,7 @@ public class TaskService : ITaskService
             Id = subTask.Id,
             Title = subTask.Title,
             IsCompleted = subTask.IsCompleted,
+            ApprovalStatus = subTask.ApprovalStatus.ToString(),
             CreatedAt = subTask.CreatedAt,
             AssigneeId = subTask.AssigneeId,
             AssigneeName = subTask.Assignee?.FullName,
@@ -513,7 +528,7 @@ public class TaskService : ITaskService
         };
     }
 
-    public async Task<SubTaskDto> ToggleSubTaskAsync(Guid taskId, Guid subTaskId, Guid requesterId)
+    public async Task<SubTaskDto> SubmitSubTaskAsync(Guid taskId, Guid subTaskId, Guid requesterId)
     {
         var task = await _context.Tasks
             .Include(t => t.Assignments)
@@ -528,52 +543,108 @@ public class TaskService : ITaskService
             .FirstOrDefaultAsync(s => s.Id == subTaskId && s.TaskId == taskId)
             ?? throw new KeyNotFoundException("Alt tapşırıq tapılmadı.");
 
-        bool isCreator = task.CreatorId == requesterId;
         bool isAssignedExecutor = subTask.AssigneeAssignments.Any(a => a.AssigneeId == requesterId) &&
             task.Assignments.Any(a => a.AssigneeId == requesterId && !a.IsMelumat);
-        if (!isCreator && !isAssignedExecutor)
-            throw new UnauthorizedAccessException(
-                "Alt tapşırığı yalnız yaradıcısı və ya təyin olunmuş icraçısı tamamlaya bilər.");
+        if (!isAssignedExecutor)
+            throw new UnauthorizedAccessException("Alt tapşırığı yalnız təyin olunmuş icraçı təsdiqə göndərə bilər.");
+        if (subTask.ApprovalStatus is SubTaskApprovalStatus.AwaitingApproval or SubTaskApprovalStatus.Approved)
+            throw new InvalidOperationException("Alt tapşırıq artıq təsdiq gözləyir və ya təsdiqlənib.");
 
-        subTask.IsCompleted = !subTask.IsCompleted;
-        subTask.CompletedById = subTask.IsCompleted ? requesterId : null;
-        subTask.CompletedBy = subTask.IsCompleted
-            ? await _context.Users.FindAsync(requesterId)
-            : null;
-        var notificationRecipients = isCreator
-            ? subTask.AssigneeAssignments.Select(a => a.AssigneeId)
-            : [task.CreatorId];
+        subTask.ApprovalStatus = SubTaskApprovalStatus.AwaitingApproval;
+        subTask.SubmittedById = requesterId;
+        subTask.SubmittedAt = DateTime.UtcNow;
+        subTask.ReviewedById = null;
+        subTask.ReviewedAt = null;
         NotificationWriter.Add(
             _context,
-            notificationRecipients,
+            [task.CreatorId],
             requesterId,
-            "subtask_status",
-            subTask.IsCompleted ? "Alt tapşırıq tamamlandı" : "Alt tapşırıq yenidən açıldı",
-            $"{subTask.Title}: {(subTask.IsCompleted ? "tamamlandı" : "yenidən açıldı")}",
+            "subtask_approval_requested",
+            "Alt tapşırıq təsdiq gözləyir",
+            $"İcraçı alt tapşırığın tamamlanmasını təsdiqə göndərdi: {subTask.Title}",
             "subtask",
             subTaskId);
         await _context.SaveChangesAsync();
 
-        return new SubTaskDto
-        {
-            Id = subTask.Id,
-            Title = subTask.Title,
-            IsCompleted = subTask.IsCompleted,
-            CreatedAt = subTask.CreatedAt,
-            AssigneeId = subTask.AssigneeId,
-            AssigneeName = subTask.Assignee?.FullName,
-            AssigneeLogin = subTask.Assignee?.UserName,
-            Assignees = subTask.AssigneeAssignments.Select(a => new SubTaskAssigneeDto
-            {
-                UserId = a.AssigneeId,
-                FullName = a.Assignee.FullName,
-                Login = a.Assignee.UserName ?? string.Empty
-            }).ToList(),
-            CompletedById = subTask.CompletedById,
-            CompletedByName = subTask.CompletedBy?.FullName,
-            CompletedByLogin = subTask.CompletedBy?.UserName
-        };
+        return ToSubTaskDto(subTask);
     }
+
+    public async Task<SubTaskDto> ReviewSubTaskAsync(Guid taskId, Guid subTaskId, Guid requesterId, bool approve)
+    {
+        var task = await _context.Tasks
+            .FirstOrDefaultAsync(t => t.Id == taskId)
+            ?? throw new KeyNotFoundException("Task tapılmadı.");
+        if (task.CreatorId != requesterId)
+            throw new UnauthorizedAccessException("Alt tapşırığı yalnız tapşırıq yaradıcısı yoxlaya bilər.");
+
+        var subTask = await _context.SubTasks
+            .Include(s => s.Assignee)
+            .Include(s => s.AssigneeAssignments)
+                .ThenInclude(a => a.Assignee)
+            .FirstOrDefaultAsync(s => s.Id == subTaskId && s.TaskId == taskId)
+            ?? throw new KeyNotFoundException("Alt tapşırıq tapılmadı.");
+        if (subTask.ApprovalStatus != SubTaskApprovalStatus.AwaitingApproval)
+            throw new InvalidOperationException("Yalnız təsdiq gözləyən alt tapşırığa baxıla bilər.");
+
+        subTask.ReviewedById = requesterId;
+        subTask.ReviewedAt = DateTime.UtcNow;
+        if (approve)
+        {
+            subTask.ApprovalStatus = SubTaskApprovalStatus.Approved;
+            subTask.IsCompleted = true;
+            subTask.CompletedById = subTask.SubmittedById;
+        }
+        else
+        {
+            subTask.ApprovalStatus = SubTaskApprovalStatus.Returned;
+            subTask.IsCompleted = false;
+            subTask.CompletedById = null;
+        }
+
+        IEnumerable<Guid> recipients = subTask.SubmittedById.HasValue
+            ? new[] { subTask.SubmittedById.Value }
+            : subTask.AssigneeAssignments.Select(a => a.AssigneeId);
+        NotificationWriter.Add(
+            _context,
+            recipients,
+            requesterId,
+            approve ? "subtask_approved" : "subtask_returned",
+            approve ? "Alt tapşırıq təsdiqləndi" : "Alt tapşırıq düzəliş üçün qaytarıldı",
+            approve
+                ? $"Rəhbər alt tapşırığı təsdiqlədi: {subTask.Title}"
+                : $"Rəhbər alt tapşırığı düzəliş üçün geri qaytardı: {subTask.Title}",
+            "subtask",
+            subTaskId);
+        await _context.SaveChangesAsync();
+        await _context.Entry(subTask).Reference(s => s.CompletedBy).LoadAsync();
+
+        return ToSubTaskDto(subTask);
+    }
+
+    private static SubTaskDto ToSubTaskDto(SubTask subTask) => new()
+    {
+        Id = subTask.Id,
+        Title = subTask.Title,
+        IsCompleted = subTask.IsCompleted,
+        ApprovalStatus = subTask.ApprovalStatus.ToString(),
+        CreatedAt = subTask.CreatedAt,
+        AssigneeId = subTask.AssigneeId,
+        AssigneeName = subTask.Assignee?.FullName,
+        AssigneeLogin = subTask.Assignee?.UserName,
+        Assignees = subTask.AssigneeAssignments.Select(a => new SubTaskAssigneeDto
+        {
+            UserId = a.AssigneeId,
+            FullName = a.Assignee.FullName,
+            Login = a.Assignee.UserName ?? string.Empty
+        }).ToList(),
+        SubmittedById = subTask.SubmittedById,
+        SubmittedAt = subTask.SubmittedAt,
+        ReviewedById = subTask.ReviewedById,
+        ReviewedAt = subTask.ReviewedAt,
+        CompletedById = subTask.CompletedById,
+        CompletedByName = subTask.CompletedBy?.FullName,
+        CompletedByLogin = subTask.CompletedBy?.UserName
+    };
 
     public async Task DeleteSubTaskAsync(Guid taskId, Guid subTaskId, Guid requesterId)
     {
@@ -664,6 +735,7 @@ public class TaskService : ITaskService
                     Id = s.Id,
                     Title = s.Title,
                     IsCompleted = s.IsCompleted,
+                    ApprovalStatus = s.ApprovalStatus.ToString(),
                     CreatedAt = s.CreatedAt,
                     AssigneeId = s.AssigneeId,
                     AssigneeName = s.Assignee?.FullName,
@@ -674,6 +746,10 @@ public class TaskService : ITaskService
                         FullName = a.Assignee.FullName,
                         Login = a.Assignee.UserName ?? string.Empty
                     }).ToList(),
+                    SubmittedById = s.SubmittedById,
+                    SubmittedAt = s.SubmittedAt,
+                    ReviewedById = s.ReviewedById,
+                    ReviewedAt = s.ReviewedAt,
                     CompletedById = s.CompletedById,
                     CompletedByName = s.CompletedBy?.FullName,
                     CompletedByLogin = s.CompletedBy?.UserName

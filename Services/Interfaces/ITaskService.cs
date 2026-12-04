@@ -16,6 +16,7 @@ public interface ITaskService
     Task<SubTaskDto> AddSubTaskAsync(Guid taskId, Guid requesterId, string title);
     Task<SubTaskDto> UpdateSubTaskAsync(Guid taskId, Guid subTaskId, Guid requesterId, string title);
     Task<SubTaskDto> AssignSubTaskAsync(Guid taskId, Guid subTaskId, Guid requesterId, List<Guid> assigneeIds);
-    Task<SubTaskDto> ToggleSubTaskAsync(Guid taskId, Guid subTaskId, Guid requesterId);
+    Task<SubTaskDto> SubmitSubTaskAsync(Guid taskId, Guid subTaskId, Guid requesterId);
+    Task<SubTaskDto> ReviewSubTaskAsync(Guid taskId, Guid subTaskId, Guid requesterId, bool approve);
     Task DeleteSubTaskAsync(Guid taskId, Guid subTaskId, Guid requesterId);
 }
