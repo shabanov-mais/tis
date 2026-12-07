@@ -73,6 +73,13 @@ public class TasksController : ControllerBase
         return Ok(result);
     }
 
+    [HttpPost("{id}/delegate")]
+    public async Task<IActionResult> Delegate(Guid id, [FromBody] DelegateTaskDto dto)
+    {
+        var result = await _taskService.DelegateTaskAsync(id, dto.AssigneeIds, CurrentUserId);
+        return Ok(result);
+    }
+
     [HttpPatch("{id}/status")]
     public async Task<IActionResult> UpdateStatus(Guid id, [FromBody] TaskItemStatus status)
     {
@@ -147,6 +154,13 @@ public class TasksController : ControllerBase
     public async Task<IActionResult> SubmitSubTask(Guid id, Guid subTaskId)
     {
         var result = await _taskService.SubmitSubTaskAsync(id, subTaskId, CurrentUserId);
+        return Ok(result);
+    }
+
+    [HttpPatch("{id}/subtasks/{subTaskId}/withdraw")]
+    public async Task<IActionResult> WithdrawSubTaskSubmission(Guid id, Guid subTaskId)
+    {
+        var result = await _taskService.WithdrawSubTaskSubmissionAsync(id, subTaskId, CurrentUserId);
         return Ok(result);
     }
 

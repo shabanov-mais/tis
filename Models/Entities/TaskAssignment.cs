@@ -5,6 +5,7 @@
     public TaskItem Task { get; set; } = null!;
     public Guid AssigneeId { get; set; }
     public AppUser Assignee { get; set; } = null!;
+    public Guid? DelegatedById { get; set; }
     public TaskItemStatus Status { get; set; } = TaskItemStatus.Pending;
     public bool IsNezaretci { get; set; } = false;
     // Yalnız məlumat üçün təyin olunub: icra etmir, status vermir.

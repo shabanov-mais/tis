@@ -218,6 +218,7 @@ namespace TaskApi
                         "ALTER TABLE TaskAssignments ADD COLUMN IsMelumat INTEGER NOT NULL DEFAULT 0;");
                 }
                 catch { }
+                try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE TaskAssignments ADD COLUMN DelegatedById TEXT NULL;"); } catch { }
 
                 // SQLite üçün məlumatın qəbul edilməsi sütunları
                 try

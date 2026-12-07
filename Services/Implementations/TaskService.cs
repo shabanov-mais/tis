@@ -5,10 +5,38 @@ public class TaskService : ITaskService
 {
     private readonly AppDbContext _context;
 
+    private static readonly IReadOnlyDictionary<string, int> MilitaryRankOrder =
+        new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Əsgər"] = 0,
+            ["Baş əsgər"] = 1,
+            ["Kiçik çavuş"] = 2,
+            ["Çavuş"] = 3,
+            ["Baş çavuş"] = 4,
+            ["Kiçik gizir"] = 5,
+            ["Gizir"] = 6,
+            ["Baş gizir"] = 7,
+            ["Kiçik leytenant"] = 8,
+            ["Leytenant"] = 9,
+            ["Baş leytenant"] = 10,
+            ["Kapitan"] = 11,
+            ["Mayor"] = 12,
+            ["Polkovnik-leytenant"] = 13,
+            ["Polkovnik"] = 14,
+            ["General-mayor"] = 15,
+            ["General-leytenant"] = 16,
+            ["General-polkovnik"] = 17,
+            ["Ordu generalı"] = 18
+        };
+
     public TaskService(AppDbContext context) => _context = context;
 
     public async Task<TaskResponseDto> CreateTaskAsync(CreateTaskDto dto, Guid creatorId)
     {
+        var assigneeIds = dto.AssigneeIds.Distinct().ToList();
+        if (assigneeIds.Count > 0)
+            await ValidateDelegationTargetsAsync(creatorId, assigneeIds);
+
         var task = new TaskItem
         {
             Title = dto.Title,
@@ -19,11 +47,14 @@ public class TaskService : ITaskService
             CreatorId = creatorId
         };
 
-        if (dto.AssigneeIds.Any())
+        if (assigneeIds.Count > 0)
         {
-            task.Assignments = dto.AssigneeIds.Select(id => new TaskAssignment
+            var assignedAt = DateTime.UtcNow;
+            task.Assignments = assigneeIds.Select(id => new TaskAssignment
             {
-                AssigneeId = id
+                AssigneeId = id,
+                DelegatedById = creatorId,
+                AssignedAt = assignedAt
             }).ToList();
         }
 
@@ -41,7 +72,7 @@ public class TaskService : ITaskService
         _context.Tasks.Add(task);
         NotificationWriter.Add(
             _context,
-            dto.AssigneeIds,
+            assigneeIds,
             creatorId,
             "task_assigned",
             "Yeni tapşırıq",
@@ -141,6 +172,11 @@ public class TaskService : ITaskService
             .Distinct()
             .ToList();
 
+        if (newAssigneeIds.Count > 0)
+            await ValidateDelegationTargetsAsync(requesterId, newAssigneeIds);
+
+        var assignedAt = DateTime.UtcNow;
+
         // Remove assignees no longer in the list
         _context.TaskAssignments.RemoveRange(
             existingAssignments.Where(a => !newIds.Contains(a.AssigneeId)));
@@ -174,8 +210,10 @@ public class TaskService : ITaskService
                 {
                     AssigneeId = item.Id,
                     TaskId = taskId,
+                    DelegatedById = requesterId,
                     IsNezaretci = isNez,
-                    IsMelumat = isMelumat
+                    IsMelumat = isMelumat,
+                    AssignedAt = assignedAt
                 });
             }
         }
@@ -207,6 +245,106 @@ public class TaskService : ITaskService
         await _context.SaveChangesAsync();
         return await MapToResponseDto(taskId);
     }
+
+    public async Task<TaskResponseDto> DelegateTaskAsync(Guid taskId, List<Guid> assigneeIds, Guid requesterId)
+    {
+        var task = await _context.Tasks
+            .Include(t => t.Assignments)
+            .FirstOrDefaultAsync(t => t.Id == taskId)
+            ?? throw new KeyNotFoundException("Task tapılmadı.");
+
+        bool canDelegate = task.CreatorId == requesterId ||
+            task.Assignments.Any(a => a.AssigneeId == requesterId && !a.IsMelumat);
+        if (!canDelegate)
+            throw new UnauthorizedAccessException("Yalnız tapşırıq yaradıcısı və ya icraçısı tapşırığı yönləndirə bilər.");
+
+        var existingAssigneeIds = task.Assignments.Select(a => a.AssigneeId).ToHashSet();
+        var newAssigneeIds = assigneeIds
+            .Distinct()
+            .Where(id => !existingAssigneeIds.Contains(id))
+            .ToList();
+        if (newAssigneeIds.Count == 0)
+            throw new ArgumentException("Yeni icraçı seçilməyib.");
+
+        await ValidateDelegationTargetsAsync(requesterId, newAssigneeIds);
+
+        var assignedAt = DateTime.UtcNow;
+        _context.TaskAssignments.AddRange(newAssigneeIds.Select(id => new TaskAssignment
+        {
+            TaskId = taskId,
+            AssigneeId = id,
+            DelegatedById = requesterId,
+            AssignedAt = assignedAt
+        }));
+        NotificationWriter.Add(
+            _context,
+            newAssigneeIds,
+            requesterId,
+            "task_assigned",
+            "Yeni tapşırıq",
+            $"Sizə tapşırıq yönləndirildi: {task.Title}",
+            "task",
+            taskId);
+
+        await _context.SaveChangesAsync();
+        return await MapToResponseDto(taskId);
+    }
+
+    private async Task ValidateDelegationTargetsAsync(Guid assignerId, IReadOnlyCollection<Guid> targetIds)
+    {
+        var assigner = await _context.Users.FirstOrDefaultAsync(u => u.Id == assignerId)
+            ?? throw new KeyNotFoundException("Tapşırığı yönləndirən istifadəçi tapılmadı.");
+        var targets = await _context.Users
+            .Where(u => targetIds.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id);
+        if (targets.Count != targetIds.Distinct().Count())
+            throw new KeyNotFoundException("Təyin edilən istifadəçilərdən biri tapılmadı.");
+
+        foreach (var targetId in targetIds.Distinct())
+        {
+            if (!CanDelegateTo(assigner, targets[targetId]))
+                throw new UnauthorizedAccessException(
+                    $"Bu tapşırığı {targets[targetId].FullName} istifadəçisinə yönləndirmək icazəniz yoxdur.");
+        }
+    }
+
+    private static bool CanDelegateTo(AppUser assigner, AppUser target)
+    {
+        if (assigner.Id == target.Id || assigner.Role == "SuperAdmin")
+            return true;
+
+        var assignerRoleRank = AdministrativeRoleRank(assigner.Role);
+        var targetRoleRank = AdministrativeRoleRank(target.Role);
+        if (assignerRoleRank > targetRoleRank)
+        {
+            if (assigner.Role == "Admin")
+                return assigner.MuessiseId.HasValue && assigner.MuessiseId == target.MuessiseId;
+
+            if (assigner.Role == "BolmeAdmin")
+                return IsSameDepartment(assigner, target);
+        }
+
+        if (assignerRoleRank != 0 || targetRoleRank != 0 || !IsSameDepartment(assigner, target))
+            return false;
+
+        return MilitaryRankOrder.TryGetValue(assigner.Rutbe?.Trim() ?? string.Empty, out var assignerRank)
+            && MilitaryRankOrder.TryGetValue(target.Rutbe?.Trim() ?? string.Empty, out var targetRank)
+            && assignerRank > targetRank;
+    }
+
+    private static int AdministrativeRoleRank(string? role) => role switch
+    {
+        "SuperAdmin" => 3,
+        "Admin" => 2,
+        "BolmeAdmin" => 1,
+        _ => 0
+    };
+
+    private static bool IsSameDepartment(AppUser first, AppUser second) =>
+        first.MuessiseId.HasValue &&
+        first.MuessiseId == second.MuessiseId &&
+        first.BolmeId.HasValue &&
+        first.BolmeId == second.BolmeId;
 
     public async Task UpdateStatusAsync(Guid taskId, Guid userId, TaskItemStatus status)
     {
@@ -555,9 +693,10 @@ public class TaskService : ITaskService
         subTask.SubmittedAt = DateTime.UtcNow;
         subTask.ReviewedById = null;
         subTask.ReviewedAt = null;
+        var reviewerId = GetSubTaskReviewerId(task, requesterId) ?? task.CreatorId;
         NotificationWriter.Add(
             _context,
-            [task.CreatorId],
+            [reviewerId],
             requesterId,
             "subtask_approval_requested",
             "Alt tapşırıq təsdiq gözləyir",
@@ -566,16 +705,15 @@ public class TaskService : ITaskService
             subTaskId);
         await _context.SaveChangesAsync();
 
-        return ToSubTaskDto(subTask);
+        return ToSubTaskDto(subTask, reviewerId);
     }
 
     public async Task<SubTaskDto> ReviewSubTaskAsync(Guid taskId, Guid subTaskId, Guid requesterId, bool approve)
     {
         var task = await _context.Tasks
+            .Include(t => t.Assignments)
             .FirstOrDefaultAsync(t => t.Id == taskId)
             ?? throw new KeyNotFoundException("Task tapılmadı.");
-        if (task.CreatorId != requesterId)
-            throw new UnauthorizedAccessException("Alt tapşırığı yalnız tapşırıq yaradıcısı yoxlaya bilər.");
 
         var subTask = await _context.SubTasks
             .Include(s => s.Assignee)
@@ -585,6 +723,10 @@ public class TaskService : ITaskService
             ?? throw new KeyNotFoundException("Alt tapşırıq tapılmadı.");
         if (subTask.ApprovalStatus != SubTaskApprovalStatus.AwaitingApproval)
             throw new InvalidOperationException("Yalnız təsdiq gözləyən alt tapşırığa baxıla bilər.");
+
+        var reviewerId = GetSubTaskReviewerId(task, subTask.SubmittedById) ?? task.CreatorId;
+        if (reviewerId != requesterId)
+            throw new UnauthorizedAccessException("Alt tapşırığı yalnız icraçının birbaşa rəhbəri təsdiqləyə və ya geri qaytara bilər.");
 
         subTask.ReviewedById = requesterId;
         subTask.ReviewedAt = DateTime.UtcNow;
@@ -618,10 +760,64 @@ public class TaskService : ITaskService
         await _context.SaveChangesAsync();
         await _context.Entry(subTask).Reference(s => s.CompletedBy).LoadAsync();
 
+        return ToSubTaskDto(subTask, reviewerId);
+    }
+
+    private static Guid? GetSubTaskReviewerId(TaskItem task, Guid? submittedById)
+    {
+        if (!submittedById.HasValue)
+            return null;
+
+        var assignment = task.Assignments
+            .FirstOrDefault(a => a.AssigneeId == submittedById.Value && !a.IsMelumat);
+        return assignment?.DelegatedById ?? task.CreatorId;
+    }
+
+    public async Task<SubTaskDto> WithdrawSubTaskSubmissionAsync(Guid taskId, Guid subTaskId, Guid requesterId)
+    {
+        var task = await _context.Tasks
+            .Include(t => t.Assignments)
+            .FirstOrDefaultAsync(t => t.Id == taskId)
+            ?? throw new KeyNotFoundException("Task tapılmadı.");
+
+        var subTask = await _context.SubTasks
+            .Include(s => s.Assignee)
+            .Include(s => s.AssigneeAssignments)
+                .ThenInclude(a => a.Assignee)
+            .Include(s => s.CompletedBy)
+            .FirstOrDefaultAsync(s => s.Id == subTaskId && s.TaskId == taskId)
+            ?? throw new KeyNotFoundException("Alt tapşırıq tapılmadı.");
+
+        bool isAssignedExecutor = subTask.AssigneeAssignments.Any(a => a.AssigneeId == requesterId) &&
+            task.Assignments.Any(a => a.AssigneeId == requesterId && !a.IsMelumat);
+        if (!isAssignedExecutor || subTask.SubmittedById != requesterId)
+            throw new UnauthorizedAccessException("Təsdiqi yalnız onu göndərmiş icraçı geri götürə bilər.");
+        if (subTask.ApprovalStatus != SubTaskApprovalStatus.AwaitingApproval)
+            throw new InvalidOperationException("Yalnız rəhbər tərəfindən baxılmamış təsdiq geri götürülə bilər.");
+
+        subTask.ApprovalStatus = SubTaskApprovalStatus.NotSubmitted;
+        subTask.SubmittedById = null;
+        subTask.SubmittedAt = null;
+        subTask.ReviewedById = null;
+        subTask.ReviewedAt = null;
+        subTask.IsCompleted = false;
+        subTask.CompletedById = null;
+
+        NotificationWriter.Add(
+            _context,
+            [task.CreatorId],
+            requesterId,
+            "subtask_submission_withdrawn",
+            "Alt tapşırıq təsdiqi geri götürüldü",
+            $"İcraçı alt tapşırığın təsdiqə göndərilməsini geri götürdü: {subTask.Title}",
+            "subtask",
+            subTaskId);
+        await _context.SaveChangesAsync();
+
         return ToSubTaskDto(subTask);
     }
 
-    private static SubTaskDto ToSubTaskDto(SubTask subTask) => new()
+    private static SubTaskDto ToSubTaskDto(SubTask subTask, Guid? reviewerId = null) => new()
     {
         Id = subTask.Id,
         Title = subTask.Title,
@@ -631,6 +827,7 @@ public class TaskService : ITaskService
         AssigneeId = subTask.AssigneeId,
         AssigneeName = subTask.Assignee?.FullName,
         AssigneeLogin = subTask.Assignee?.UserName,
+        ReviewerId = reviewerId,
         Assignees = subTask.AssigneeAssignments.Select(a => new SubTaskAssigneeDto
         {
             UserId = a.AssigneeId,
@@ -679,6 +876,36 @@ public class TaskService : ITaskService
                 .ThenInclude(s => s.CompletedBy)
             .FirstAsync(t => t.Id == taskId);
 
+        var currentAssignments = task.Assignments
+            .Where(a => !a.IsMelumat)
+            .ToList();
+        if (currentAssignments.Count > 0)
+        {
+            var latestAssignedAt = currentAssignments.Max(a => a.AssignedAt);
+            currentAssignments = currentAssignments
+                .Where(a => a.AssignedAt == latestAssignedAt)
+                .ToList();
+        }
+
+        var routingActorIds = task.Assignments
+            .Select(a => a.DelegatedById ?? task.CreatorId)
+            .Where(id => id != task.CreatorId)
+            .Distinct()
+            .ToList();
+        var routingActors = await _context.Users
+            .Where(u => routingActorIds.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id);
+
+        string? GetRoutingActorName(Guid userId) =>
+            userId == task.CreatorId
+                ? task.Creator.FullName
+                : routingActors.TryGetValue(userId, out var actor) ? actor.FullName : null;
+
+        string? GetRoutingActorLogin(Guid userId) =>
+            userId == task.CreatorId
+                ? task.Creator.UserName
+                : routingActors.TryGetValue(userId, out var actor) ? actor.UserName : null;
+
         return new TaskResponseDto
         {
             Id = task.Id,
@@ -708,12 +935,53 @@ public class TaskService : ITaskService
                     UserId = a.AssigneeId,
                     FullName = a.Assignee.FullName,
                     Login = a.Assignee.UserName ?? string.Empty,
+                    DelegatedById = a.DelegatedById,
                     Status = a.Status.ToString(),
                     IsNezaretci = a.IsNezaretci,
                     IsMelumat = a.IsMelumat,
                     MelumatQebul = a.MelumatQebul,
                     MelumatQebulTarixi = a.MelumatQebulTarixi
                 }).ToList(),
+            CurrentAssignees = currentAssignments
+                .Select(a => new AssigneeDto
+                {
+                    UserId = a.AssigneeId,
+                    FullName = a.Assignee.FullName,
+                    Login = a.Assignee.UserName ?? string.Empty,
+                    DelegatedById = a.DelegatedById,
+                    Status = a.Status.ToString(),
+                    IsNezaretci = a.IsNezaretci,
+                    IsMelumat = a.IsMelumat,
+                    MelumatQebul = a.MelumatQebul,
+                    MelumatQebulTarixi = a.MelumatQebulTarixi
+                }).ToList(),
+            RoutingHistory = task.Assignments
+                .GroupBy(a => new
+                {
+                    FromUserId = a.DelegatedById ?? task.CreatorId,
+                    a.AssignedAt
+                })
+                .OrderBy(group => group.Key.AssignedAt)
+                .ThenBy(group => group.Key.FromUserId)
+                .Select(group => new TaskRoutingStepDto
+                {
+                    FromUserId = group.Key.FromUserId,
+                    FromName = GetRoutingActorName(group.Key.FromUserId),
+                    FromLogin = GetRoutingActorLogin(group.Key.FromUserId),
+                    AssignedAt = group.Key.AssignedAt,
+                    Recipients = group
+                        .OrderBy(a => a.Assignee.FullName)
+                        .ThenBy(a => a.AssigneeId)
+                        .Select(a => new TaskRoutingRecipientDto
+                        {
+                            UserId = a.AssigneeId,
+                            FullName = a.Assignee.FullName,
+                            Login = a.Assignee.UserName ?? string.Empty,
+                            IsInformationOnly = a.IsMelumat
+                        })
+                        .ToList()
+                })
+                .ToList(),
             Comments = task.Comments
                 .OrderBy(c => c.CreatedAt)
                 .Select(c => new CommentDto
@@ -746,6 +1014,7 @@ public class TaskService : ITaskService
                         FullName = a.Assignee.FullName,
                         Login = a.Assignee.UserName ?? string.Empty
                     }).ToList(),
+                    ReviewerId = GetSubTaskReviewerId(task, s.SubmittedById),
                     SubmittedById = s.SubmittedById,
                     SubmittedAt = s.SubmittedAt,
                     ReviewedById = s.ReviewedById,

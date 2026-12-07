@@ -14,9 +14,28 @@ public class TaskResponseDto
     public string CreatorLogin { get; set; } = string.Empty;
     public List<string> Oxumamislar { get; set; } = [];
     public List<AssigneeDto> Assignees { get; set; } = [];
+    public List<AssigneeDto> CurrentAssignees { get; set; } = [];
+    public List<TaskRoutingStepDto> RoutingHistory { get; set; } = [];
     public List<CommentDto> Comments { get; set; } = [];
     public List<TaskFileDto> Files { get; set; } = [];
     public List<SubTaskDto> SubTasks { get; set; } = [];
+}
+
+public class TaskRoutingStepDto
+{
+    public Guid FromUserId { get; set; }
+    public string? FromName { get; set; }
+    public string? FromLogin { get; set; }
+    public DateTime AssignedAt { get; set; }
+    public List<TaskRoutingRecipientDto> Recipients { get; set; } = [];
+}
+
+public class TaskRoutingRecipientDto
+{
+    public Guid UserId { get; set; }
+    public string FullName { get; set; } = string.Empty;
+    public string Login { get; set; } = string.Empty;
+    public bool IsInformationOnly { get; set; }
 }
 
 public class AssigneeDto
@@ -24,6 +43,7 @@ public class AssigneeDto
     public Guid UserId { get; set; }
     public string FullName { get; set; } = string.Empty;
     public string Login { get; set; } = string.Empty;
+    public Guid? DelegatedById { get; set; }
     public string Status { get; set; } = string.Empty;
     public bool IsNezaretci { get; set; }
     public bool IsMelumat { get; set; }
@@ -55,6 +75,7 @@ public class SubTaskDto
     public string? AssigneeName { get; set; }
     public string? AssigneeLogin { get; set; }
     public List<SubTaskAssigneeDto> Assignees { get; set; } = [];
+    public Guid? ReviewerId { get; set; }
     public Guid? SubmittedById { get; set; }
     public DateTime? SubmittedAt { get; set; }
     public Guid? ReviewedById { get; set; }

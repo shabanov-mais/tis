@@ -6,6 +6,7 @@ public interface ITaskService
     Task<List<TaskResponseDto>> GetAllTasksAsync();
     Task<TaskResponseDto> GetByIdAsync(Guid taskId, Guid requesterId);
     Task<TaskResponseDto> UpdateTaskAsync(Guid taskId, UpdateTaskDto dto, Guid requesterId);
+    Task<TaskResponseDto> DelegateTaskAsync(Guid taskId, List<Guid> assigneeIds, Guid requesterId);
     Task UpdateStatusAsync(Guid taskId, Guid userId, TaskItemStatus status);
     Task AcceptMelumatAsync(Guid taskId, Guid userId);
     Task CompleteTaskAsync(Guid taskId, Guid requesterId, bool value = true);
@@ -17,6 +18,7 @@ public interface ITaskService
     Task<SubTaskDto> UpdateSubTaskAsync(Guid taskId, Guid subTaskId, Guid requesterId, string title);
     Task<SubTaskDto> AssignSubTaskAsync(Guid taskId, Guid subTaskId, Guid requesterId, List<Guid> assigneeIds);
     Task<SubTaskDto> SubmitSubTaskAsync(Guid taskId, Guid subTaskId, Guid requesterId);
+    Task<SubTaskDto> WithdrawSubTaskSubmissionAsync(Guid taskId, Guid subTaskId, Guid requesterId);
     Task<SubTaskDto> ReviewSubTaskAsync(Guid taskId, Guid subTaskId, Guid requesterId, bool approve);
     Task DeleteSubTaskAsync(Guid taskId, Guid subTaskId, Guid requesterId);
 }
