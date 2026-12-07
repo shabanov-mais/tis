@@ -1,3 +1,5 @@
+namespace TaskApi.Models.Dtos.Responses;
+
 public class UserNotificationDto
 {
     public Guid Id { get; set; }

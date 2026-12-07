@@ -1,8 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
-using TaskApi.Data;
+using TaskApi.Services.Interfaces;
 
 namespace TaskApi.Controllers;
 
@@ -11,9 +10,10 @@ namespace TaskApi.Controllers;
 [Authorize]
 public class NotificationsController : ControllerBase
 {
-    private readonly AppDbContext _context;
+    private readonly INotificationService _notificationService;
 
-    public NotificationsController(AppDbContext context) => _context = context;
+    public NotificationsController(INotificationService notificationService) =>
+        _notificationService = notificationService;
 
     private Guid CurrentUserId =>
         Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -21,83 +21,42 @@ public class NotificationsController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetMine([FromQuery] bool unreadOnly = false)
     {
-        var userId = CurrentUserId;
-        var query = _context.UserNotifications.Where(n => n.UserId == userId);
-        if (unreadOnly)
-            query = query.Where(n => !n.IsRead);
-
-        var notifications = await query
-            .OrderByDescending(n => n.CreatedAt)
-            .ToListAsync();
-        return Ok(notifications.Select(ToDto));
+        return Ok(await _notificationService.GetMineAsync(CurrentUserId, unreadOnly));
     }
 
     [HttpGet("unread-count")]
     public async Task<IActionResult> GetUnreadCount()
     {
-        var count = await _context.UserNotifications
-            .CountAsync(n => n.UserId == CurrentUserId && !n.IsRead);
+        var count = await _notificationService.GetUnreadCountAsync(CurrentUserId);
         return Ok(new { count });
     }
 
     [HttpPatch("{id:guid}/read")]
     public async Task<IActionResult> MarkRead(Guid id)
     {
-        var notification = await FindMine(id);
-        if (notification is null) return NotFound();
-
-        notification.IsRead = true;
-        notification.ReadAt = DateTime.UtcNow;
-        await _context.SaveChangesAsync();
-        return Ok(ToDto(notification));
+        var notification = await _notificationService.MarkReadAsync(id, CurrentUserId);
+        return notification is null ? NotFound() : Ok(notification);
     }
 
     [HttpPatch("{id:guid}/unread")]
     public async Task<IActionResult> MarkUnread(Guid id)
     {
-        var notification = await FindMine(id);
-        if (notification is null) return NotFound();
-
-        notification.IsRead = false;
-        notification.ReadAt = null;
-        await _context.SaveChangesAsync();
-        return Ok(ToDto(notification));
+        var notification = await _notificationService.MarkUnreadAsync(id, CurrentUserId);
+        return notification is null ? NotFound() : Ok(notification);
     }
 
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id)
     {
-        var notification = await FindMine(id);
-        if (notification is null) return NotFound();
-
-        _context.UserNotifications.Remove(notification);
-        await _context.SaveChangesAsync();
-        return NoContent();
+        return await _notificationService.DeleteAsync(id, CurrentUserId)
+            ? NoContent()
+            : NotFound();
     }
 
     [HttpDelete("clear-all")]
     public async Task<IActionResult> ClearAll()
     {
-        await _context.UserNotifications
-            .Where(n => n.UserId == CurrentUserId)
-            .ExecuteDeleteAsync();
+        await _notificationService.ClearAllAsync(CurrentUserId);
         return NoContent();
     }
-
-    private Task<UserNotification?> FindMine(Guid id) =>
-        _context.UserNotifications
-            .FirstOrDefaultAsync(n => n.Id == id && n.UserId == CurrentUserId);
-
-    private static UserNotificationDto ToDto(UserNotification notification) => new()
-    {
-        Id = notification.Id,
-        Type = notification.Type,
-        Title = notification.Title,
-        Message = notification.Message,
-        CreatedAt = notification.CreatedAt,
-        IsRead = notification.IsRead,
-        ReadAt = notification.ReadAt,
-        RelatedEntityType = notification.RelatedEntityType,
-        RelatedEntityId = notification.RelatedEntityId
-    };
 }

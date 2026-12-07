@@ -1,3 +1,5 @@
+namespace TaskApi.Models.Dtos.Requests;
+
 public class SendChatMessageDto
 {
     public string ReceiverLogin { get; set; } = string.Empty;

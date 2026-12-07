@@ -1,9 +1,12 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using TaskApi.Data;
+using TaskApi.Services;
 
 public class TaskService : ITaskService
 {
     private readonly AppDbContext _context;
+    private readonly UserManager<AppUser> _userManager;
 
     private static readonly IReadOnlyDictionary<string, int> MilitaryRankOrder =
         new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
@@ -29,7 +32,11 @@ public class TaskService : ITaskService
             ["Ordu generalı"] = 18
         };
 
-    public TaskService(AppDbContext context) => _context = context;
+    public TaskService(AppDbContext context, UserManager<AppUser> userManager)
+    {
+        _context = context;
+        _userManager = userManager;
+    }
 
     public async Task<TaskResponseDto> CreateTaskAsync(CreateTaskDto dto, Guid creatorId)
     {
@@ -125,6 +132,42 @@ public class TaskService : ITaskService
             result.Add(await MapToResponseDto(id));
 
         return result;
+    }
+
+    public async Task<ServiceResult<List<TaskResponseDto>>> GetAllTasksForAdminAsync(Guid userId)
+    {
+        var user = await _userManager.FindByIdAsync(userId.ToString());
+        if (user?.Role is not ("Admin" or "BolmeAdmin" or "SuperAdmin"))
+            return new(ServiceResultStatus.Forbidden);
+
+        return new(ServiceResultStatus.Success, await GetAllTasksAsync());
+    }
+
+    public async Task<ServiceResult<List<TaskResponseDto>>> GetTasksInScopeAsync(Guid userId)
+    {
+        var user = await _userManager.FindByIdAsync(userId.ToString());
+        if (user is null)
+            return new(ServiceResultStatus.Unauthorized);
+
+        if (user.Role == "SuperAdmin")
+            return new(ServiceResultStatus.Success, await GetAllTasksAsync());
+        if (user.Role == "BolmeAdmin")
+            return new(
+                ServiceResultStatus.Success,
+                await GetTasksScopedAsync(user.BolmeId, null));
+        if (user.Role == "Admin")
+            return new(
+                ServiceResultStatus.Success,
+                await GetTasksScopedAsync(null, user.MuessiseId));
+
+        var myTasks = await GetMyTasksAsync(userId);
+        var assignedTasks = await GetAssignedToMeAsync(userId);
+        var allTasks = myTasks
+            .Concat(assignedTasks)
+            .GroupBy(task => task.Id)
+            .Select(group => group.First())
+            .ToList();
+        return new(ServiceResultStatus.Success, allTasks);
     }
 
     public async Task<TaskResponseDto> GetByIdAsync(Guid taskId, Guid requesterId)

@@ -1,5 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 
+namespace TaskApi.Models.Dtos.Requests;
+
 public class RegisterDto
 {
     [Required, MinLength(2)]
@@ -14,7 +16,22 @@ public class RegisterDto
     public string Password { get; set; } = string.Empty;
 
     public string Role { get; set; } = "İşçi";
-
     public Guid? MuessiseId { get; set; }
     public Guid? BolmeId { get; set; }
+}
+
+public class LoginDto
+{
+    [Required]
+    public string Username { get; set; } = string.Empty;
+
+    [Required]
+    public string Password { get; set; } = string.Empty;
+}
+
+public class ChangeCredentialsDto
+{
+    public string CurrentPassword { get; set; } = string.Empty;
+    public string? NewUsername { get; set; }
+    public string? NewPassword { get; set; }
 }

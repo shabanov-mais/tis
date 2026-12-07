@@ -1,9 +1,13 @@
+using TaskApi.Services;
+
 public interface ITaskService
 {
     Task<TaskResponseDto> CreateTaskAsync(CreateTaskDto dto, Guid creatorId);
     Task<List<TaskResponseDto>> GetMyTasksAsync(Guid userId);
     Task<List<TaskResponseDto>> GetAssignedToMeAsync(Guid userId);
     Task<List<TaskResponseDto>> GetAllTasksAsync();
+    Task<ServiceResult<List<TaskResponseDto>>> GetAllTasksForAdminAsync(Guid userId);
+    Task<ServiceResult<List<TaskResponseDto>>> GetTasksInScopeAsync(Guid userId);
     Task<TaskResponseDto> GetByIdAsync(Guid taskId, Guid requesterId);
     Task<TaskResponseDto> UpdateTaskAsync(Guid taskId, UpdateTaskDto dto, Guid requesterId);
     Task<TaskResponseDto> DelegateTaskAsync(Guid taskId, List<Guid> assigneeIds, Guid requesterId);

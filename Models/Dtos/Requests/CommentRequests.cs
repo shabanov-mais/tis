@@ -1,5 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 
+namespace TaskApi.Models.Dtos.Requests;
+
 public class AddCommentDto
 {
     [Required]

@@ -1,3 +1,5 @@
+namespace TaskApi.Models.Dtos.Responses;
+
 public class TaskResponseDto
 {
     public Guid Id { get; set; }
@@ -83,11 +85,6 @@ public class SubTaskDto
     public Guid? CompletedById { get; set; }
     public string? CompletedByName { get; set; }
     public string? CompletedByLogin { get; set; }
-}
-
-public class ReviewSubTaskDto
-{
-    public bool Approve { get; set; }
 }
 
 public class SubTaskAssigneeDto

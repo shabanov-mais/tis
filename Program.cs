@@ -6,6 +6,8 @@ using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using System.Threading.RateLimiting;
 using TaskApi.Data;
+using TaskApi.Services.Implementations;
+using TaskApi.Services.Interfaces;
 
 namespace TaskApi
 {
@@ -112,6 +114,15 @@ namespace TaskApi
 
             builder.Services.AddControllers();
             builder.Services.AddScoped<ITaskService, TaskService>();
+            builder.Services.AddScoped<INotificationService, NotificationService>();
+            builder.Services.AddScoped<IAuthService, AuthService>();
+            builder.Services.AddScoped<IUserService, UserService>();
+            builder.Services.AddScoped<IMuessiseService, MuessiseService>();
+            builder.Services.AddScoped<IBolmeService, BolmeService>();
+            builder.Services.AddScoped<IAnnouncementService, AnnouncementService>();
+            builder.Services.AddScoped<IChatService, ChatService>();
+            builder.Services.AddScoped<IActivityLogService, ActivityLogService>();
+            builder.Services.AddScoped<INoteService, NoteService>();
 
             builder.Services.AddCors(options =>
             {

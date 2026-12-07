@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
-using TaskApi.Data;
+using TaskApi.Services;
+using TaskApi.Services.Interfaces;
 
 namespace TaskApi.Controllers
 {
@@ -11,12 +11,9 @@ namespace TaskApi.Controllers
     [Authorize]
     public class NotesController : ControllerBase
     {
-        private readonly AppDbContext _context;
+        private readonly INoteService _noteService;
 
-        public NotesController(AppDbContext context)
-        {
-            _context = context;
-        }
+        public NotesController(INoteService noteService) => _noteService = noteService;
 
         private string CurrentLogin =>
             User.FindFirstValue(ClaimTypes.Name) ?? string.Empty;
@@ -24,74 +21,38 @@ namespace TaskApi.Controllers
         [HttpGet]
         public async Task<IActionResult> GetAll()
         {
-            var notes = await _context.Notes
-                .Where(n => n.UserLogin == CurrentLogin)
-                .OrderByDescending(n => n.YaranmaTarixi)
-                .ToListAsync();
-            return Ok(notes.Select(MapDto));
+            return Ok(await _noteService.GetAllAsync(CurrentLogin));
         }
 
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] SaveNoteDto dto)
         {
-            var note = new Note
-            {
-                UserLogin = CurrentLogin,
-                Metn = dto.Metn,
-                Notlar = dto.Notlar,
-                Tamamlanib = dto.Tamamlanib,
-                TarixAktiv = dto.TarixAktiv,
-                SaatAktiv = dto.SaatAktiv,
-                Tarix = dto.Tarix,
-                Saat = dto.Saat,
-            };
-            _context.Notes.Add(note);
-            await _context.SaveChangesAsync();
-            return Ok(MapDto(note));
+            return Ok(await _noteService.CreateAsync(dto, CurrentLogin));
         }
 
         [HttpPut("{id}")]
         public async Task<IActionResult> Update(Guid id, [FromBody] SaveNoteDto dto)
         {
-            var note = await _context.Notes.FindAsync(id);
-            if (note is null) return NotFound();
-            if (note.UserLogin != CurrentLogin) return Forbid();
-
-            note.Metn = dto.Metn;
-            note.Notlar = dto.Notlar;
-            note.Tamamlanib = dto.Tamamlanib;
-            note.TarixAktiv = dto.TarixAktiv;
-            note.SaatAktiv = dto.SaatAktiv;
-            note.Tarix = dto.Tarix;
-            note.Saat = dto.Saat;
-
-            await _context.SaveChangesAsync();
-            return Ok(MapDto(note));
+            var result = await _noteService.UpdateAsync(id, dto, CurrentLogin);
+            return ToActionResult(result);
         }
 
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(Guid id)
         {
-            var note = await _context.Notes.FindAsync(id);
-            if (note is null) return NotFound();
-            if (note.UserLogin != CurrentLogin) return Forbid();
-
-            _context.Notes.Remove(note);
-            await _context.SaveChangesAsync();
-            return NoContent();
+            var result = await _noteService.DeleteAsync(id, CurrentLogin);
+            return result.Status == ServiceResultStatus.Success
+                ? NoContent()
+                : ToActionResult(result);
         }
 
-        private static NoteDto MapDto(Note n) => new()
-        {
-            Id = n.Id,
-            Metn = n.Metn,
-            Notlar = n.Notlar,
-            Tamamlanib = n.Tamamlanib,
-            YaranmaTarixi = n.YaranmaTarixi.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
-            TarixAktiv = n.TarixAktiv,
-            SaatAktiv = n.SaatAktiv,
-            Tarix = n.Tarix,
-            Saat = n.Saat,
-        };
+        private IActionResult ToActionResult<T>(ServiceResult<T> result) =>
+            result.Status switch
+            {
+                ServiceResultStatus.Success => Ok(result.Value),
+                ServiceResultStatus.NotFound => NotFound(),
+                ServiceResultStatus.Forbidden => Forbid(),
+                _ => throw new InvalidOperationException("Naməlum qeyd əməliyyatı nəticəsi.")
+            };
     }
 }
