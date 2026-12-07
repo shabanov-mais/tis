@@ -46,7 +46,8 @@ public class AnnouncementService : IAnnouncementService
         var current = await GetUserAsync(userId);
         if (current is null)
             return new(ServiceResultStatus.Unauthorized);
-        if (current.Role is not ("Admin" or "BolmeAdmin" or "SuperAdmin"))
+        if (!UserRoleValues.TryParse(current.Role, out var currentRole) ||
+            !UserRoleValues.CanManageUsers(currentRole))
             return new(ServiceResultStatus.Forbidden);
 
         var announcements = await _context.Announcements
@@ -55,7 +56,7 @@ public class AnnouncementService : IAnnouncementService
             .OrderByDescending(a => a.CreatedAt)
             .ToListAsync();
 
-        if (current.Role != "SuperAdmin")
+        if (currentRole != UserRole.SuperAdmin)
         {
             announcements = announcements
                 .Where(a => a.Creator?.MuessiseId == current.MuessiseId)
@@ -74,7 +75,8 @@ public class AnnouncementService : IAnnouncementService
         var current = await GetUserAsync(userId);
         if (current is null)
             return new(ServiceResultStatus.Unauthorized);
-        if (current.Role is not ("Admin" or "BolmeAdmin" or "SuperAdmin"))
+        if (!UserRoleValues.TryParse(current.Role, out var currentRole) ||
+            !UserRoleValues.CanManageUsers(currentRole))
             return new(ServiceResultStatus.Forbidden);
 
         var announcement = new Announcement
@@ -89,7 +91,7 @@ public class AnnouncementService : IAnnouncementService
         if (!dto.IsForAll)
         {
             var recipients = dto.RecipientLogins;
-            if (current.Role != "SuperAdmin")
+            if (currentRole != UserRole.SuperAdmin)
             {
                 recipients = await _context.Users
                     .Where(u => u.MuessiseId == current.MuessiseId
@@ -119,7 +121,7 @@ public class AnnouncementService : IAnnouncementService
             _context,
             recipientIds,
             userId,
-            "announcement",
+            NotificationType.Announcement,
             $"Yeni elan: {announcement.Title}",
             announcement.Text,
             "announcement",
@@ -157,7 +159,8 @@ public class AnnouncementService : IAnnouncementService
         var current = await GetUserAsync(userId);
         if (current is null)
             return new(ServiceResultStatus.Unauthorized);
-        if (current.Role is not ("Admin" or "BolmeAdmin" or "SuperAdmin"))
+        if (!UserRoleValues.TryParse(current.Role, out var currentRole) ||
+            !UserRoleValues.CanManageUsers(currentRole))
             return new(ServiceResultStatus.Forbidden);
 
         var announcement = await _context.Announcements
@@ -166,7 +169,7 @@ public class AnnouncementService : IAnnouncementService
         if (announcement is null)
             return new(ServiceResultStatus.NotFound);
 
-        if (current.Role != "SuperAdmin" &&
+        if (currentRole != UserRole.SuperAdmin &&
             announcement.Creator?.MuessiseId != current.MuessiseId)
             return new(ServiceResultStatus.Forbidden);
 

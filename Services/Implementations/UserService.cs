@@ -46,7 +46,8 @@ public class UserService : IUserService
         var caller = await _userManager.FindByIdAsync(callerId.ToString());
         if (caller is null)
             return new(ServiceResultStatus.Unauthorized);
-        if (caller.Role is not ("Admin" or "BolmeAdmin" or "SuperAdmin"))
+        if (!UserRoleValues.TryParse(caller.Role, out var callerRole) ||
+            !UserRoleValues.CanManageUsers(callerRole))
             return new(ServiceResultStatus.Forbidden);
 
         var user = await _userManager.FindByIdAsync(id.ToString());
@@ -55,11 +56,11 @@ public class UserService : IUserService
 
         var newRole = string.IsNullOrWhiteSpace(dto.Role) ? user.Role : dto.Role.Trim();
 
-        if (caller.Role != "SuperAdmin")
+        if (callerRole != UserRole.SuperAdmin)
         {
-            if (caller.Role == "Admin" && user.MuessiseId != caller.MuessiseId)
+            if (callerRole == UserRole.Admin && user.MuessiseId != caller.MuessiseId)
                 return new(ServiceResultStatus.Forbidden);
-            if (caller.Role == "BolmeAdmin" && user.BolmeId != caller.BolmeId)
+            if (callerRole == UserRole.DepartmentAdmin && user.BolmeId != caller.BolmeId)
                 return new(ServiceResultStatus.Forbidden);
 
             if (user.Id == caller.Id)
@@ -69,9 +70,11 @@ public class UserService : IUserService
             }
             else
             {
-                if (RoleRank(user.Role) >= RoleRank(caller.Role))
+                if (UserRoleValues.AdministrativeRank(user.Role) >=
+                    UserRoleValues.AdministrativeRank(caller.Role))
                     return new(ServiceResultStatus.Forbidden);
-                if (RoleRank(newRole) >= RoleRank(caller.Role))
+                if (UserRoleValues.AdministrativeRank(newRole) >=
+                    UserRoleValues.AdministrativeRank(caller.Role))
                     return new(ServiceResultStatus.Forbidden);
             }
         }
@@ -81,7 +84,7 @@ public class UserService : IUserService
         user.AtaAdi = dto.AtaAdi;
         user.Rutbe = dto.Rutbe;
         user.Vezife = dto.Vezife;
-        if (caller.Role == "SuperAdmin")
+        if (callerRole == UserRole.SuperAdmin)
         {
             if (dto.MuessiseId.HasValue) user.MuessiseId = dto.MuessiseId;
             if (dto.BolmeId.HasValue) user.BolmeId = dto.BolmeId;
@@ -119,7 +122,8 @@ public class UserService : IUserService
         var caller = await _userManager.FindByIdAsync(callerId.ToString());
         if (caller is null)
             return new(ServiceResultStatus.Unauthorized);
-        if (caller.Role is not ("Admin" or "BolmeAdmin" or "SuperAdmin"))
+        if (!UserRoleValues.TryParse(caller.Role, out var callerRole) ||
+            !UserRoleValues.CanManageUsers(callerRole))
             return new(ServiceResultStatus.Forbidden);
 
         if (id == caller.Id)
@@ -129,13 +133,14 @@ public class UserService : IUserService
         if (user is null)
             return new(ServiceResultStatus.NotFound);
 
-        if (caller.Role != "SuperAdmin")
+        if (callerRole != UserRole.SuperAdmin)
         {
-            if (caller.Role == "Admin" && user.MuessiseId != caller.MuessiseId)
+            if (callerRole == UserRole.Admin && user.MuessiseId != caller.MuessiseId)
                 return new(ServiceResultStatus.Forbidden);
-            if (caller.Role == "BolmeAdmin" && user.BolmeId != caller.BolmeId)
+            if (callerRole == UserRole.DepartmentAdmin && user.BolmeId != caller.BolmeId)
                 return new(ServiceResultStatus.Forbidden);
-            if (RoleRank(user.Role) >= RoleRank(caller.Role))
+            if (UserRoleValues.AdministrativeRank(user.Role) >=
+                UserRoleValues.AdministrativeRank(caller.Role))
                 return new(ServiceResultStatus.Forbidden);
         }
 
@@ -147,14 +152,6 @@ public class UserService : IUserService
 
         return new(ServiceResultStatus.Success, true);
     }
-
-    private static int RoleRank(string? role) => role switch
-    {
-        "SuperAdmin" => 3,
-        "Admin" => 2,
-        "BolmeAdmin" => 1,
-        _ => 0
-    };
 
     private static UserDto MapUser(AppUser user) => new()
     {

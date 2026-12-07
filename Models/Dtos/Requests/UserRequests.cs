@@ -7,7 +7,7 @@ public class UpdateUserDto
     [Required, MinLength(2)]
     public string FullName { get; set; } = string.Empty;
 
-    public string Role { get; set; } = "İşçi";
+    public string Role { get; set; } = UserRoleValues.ToStoredValue(UserRole.Employee);
     public string? Username { get; set; }
     public string? NewPassword { get; set; }
     public string? AtaAdi { get; set; }

@@ -20,15 +20,17 @@ public class ActivityLogService : IActivityLogService
     public async Task<ServiceResult<List<ActivityLogDto>>> GetAllAsync(Guid callerId)
     {
         var user = await _userManager.FindByIdAsync(callerId.ToString());
-        if (user?.Role is not ("Admin" or "BolmeAdmin" or "SuperAdmin"))
+        if (user is null ||
+            !UserRoleValues.TryParse(user.Role, out var userRole) ||
+            !UserRoleValues.CanManageUsers(userRole))
             return new(ServiceResultStatus.Forbidden);
 
         IQueryable<ActivityLogItem> query = _context.ActivityLogs
             .OrderByDescending(log => log.CreatedAt);
 
-        if (user.Role != "SuperAdmin")
+        if (userRole != UserRole.SuperAdmin)
         {
-            var scopeLogins = user.Role == "Admin"
+            var scopeLogins = userRole == UserRole.Admin
                 ? await _context.Users.Where(u => u.MuessiseId == user.MuessiseId)
                     .Select(u => u.UserName!)
                     .ToListAsync()

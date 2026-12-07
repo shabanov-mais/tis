@@ -81,7 +81,7 @@ public class TaskService : ITaskService
             _context,
             assigneeIds,
             creatorId,
-            "task_assigned",
+            NotificationType.TaskAssigned,
             "Yeni tapşırıq",
             $"Sizə yeni tapşırıq təyin edildi: {task.Title}",
             "task",
@@ -137,7 +137,9 @@ public class TaskService : ITaskService
     public async Task<ServiceResult<List<TaskResponseDto>>> GetAllTasksForAdminAsync(Guid userId)
     {
         var user = await _userManager.FindByIdAsync(userId.ToString());
-        if (user?.Role is not ("Admin" or "BolmeAdmin" or "SuperAdmin"))
+        if (user is null ||
+            !UserRoleValues.TryParse(user.Role, out var userRole) ||
+            !UserRoleValues.CanManageUsers(userRole))
             return new(ServiceResultStatus.Forbidden);
 
         return new(ServiceResultStatus.Success, await GetAllTasksAsync());
@@ -149,13 +151,14 @@ public class TaskService : ITaskService
         if (user is null)
             return new(ServiceResultStatus.Unauthorized);
 
-        if (user.Role == "SuperAdmin")
+        UserRoleValues.TryParse(user.Role, out var userRole);
+        if (userRole == UserRole.SuperAdmin)
             return new(ServiceResultStatus.Success, await GetAllTasksAsync());
-        if (user.Role == "BolmeAdmin")
+        if (userRole == UserRole.DepartmentAdmin)
             return new(
                 ServiceResultStatus.Success,
                 await GetTasksScopedAsync(user.BolmeId, null));
-        if (user.Role == "Admin")
+        if (userRole == UserRole.Admin)
             return new(
                 ServiceResultStatus.Success,
                 await GetTasksScopedAsync(null, user.MuessiseId));
@@ -202,7 +205,7 @@ public class TaskService : ITaskService
         task.Title = dto.Title;
         task.Note = dto.Note;
         task.Deadline = dto.Deadline;
-        if (dto.Priority.HasValue) task.Priority = (Priority)dto.Priority.Value;
+        if (dto.Priority.HasValue) task.Priority = dto.Priority.Value;
 
         var existingAssignments = await _context.TaskAssignments
             .Where(a => a.TaskId == taskId).ToListAsync();
@@ -280,7 +283,7 @@ public class TaskService : ITaskService
             _context,
             newAssigneeIds,
             requesterId,
-            "task_assigned",
+            NotificationType.TaskAssigned,
             "Yeni tapşırıq",
             $"Sizə tapşırıq təyin edildi: {task.Title}",
             "task",
@@ -323,7 +326,7 @@ public class TaskService : ITaskService
             _context,
             newAssigneeIds,
             requesterId,
-            "task_assigned",
+            NotificationType.TaskAssigned,
             "Yeni tapşırıq",
             $"Sizə tapşırıq yönləndirildi: {task.Title}",
             "task",
@@ -353,17 +356,17 @@ public class TaskService : ITaskService
 
     private static bool CanDelegateTo(AppUser assigner, AppUser target)
     {
-        if (assigner.Id == target.Id || assigner.Role == "SuperAdmin")
+        if (assigner.Id == target.Id || UserRoleValues.Is(assigner.Role, UserRole.SuperAdmin))
             return true;
 
-        var assignerRoleRank = AdministrativeRoleRank(assigner.Role);
-        var targetRoleRank = AdministrativeRoleRank(target.Role);
+        var assignerRoleRank = UserRoleValues.AdministrativeRank(assigner.Role);
+        var targetRoleRank = UserRoleValues.AdministrativeRank(target.Role);
         if (assignerRoleRank > targetRoleRank)
         {
-            if (assigner.Role == "Admin")
+            if (UserRoleValues.Is(assigner.Role, UserRole.Admin))
                 return assigner.MuessiseId.HasValue && assigner.MuessiseId == target.MuessiseId;
 
-            if (assigner.Role == "BolmeAdmin")
+            if (UserRoleValues.Is(assigner.Role, UserRole.DepartmentAdmin))
                 return IsSameDepartment(assigner, target);
         }
 
@@ -374,14 +377,6 @@ public class TaskService : ITaskService
             && MilitaryRankOrder.TryGetValue(target.Rutbe?.Trim() ?? string.Empty, out var targetRank)
             && assignerRank > targetRank;
     }
-
-    private static int AdministrativeRoleRank(string? role) => role switch
-    {
-        "SuperAdmin" => 3,
-        "Admin" => 2,
-        "BolmeAdmin" => 1,
-        _ => 0
-    };
 
     private static bool IsSameDepartment(AppUser first, AppUser second) =>
         first.MuessiseId.HasValue &&
@@ -407,7 +402,7 @@ public class TaskService : ITaskService
                 _context,
                 [task.CreatorId],
                 userId,
-                "task_status",
+                NotificationType.TaskStatus,
                 "Tapşırıq statusu dəyişdi",
                 $"{task.Title}: {status}",
                 "task",
@@ -454,7 +449,7 @@ public class TaskService : ITaskService
                 _context,
                 task.Assignments.Select(a => a.AssigneeId),
                 requesterId,
-                "task_status",
+                NotificationType.TaskStatus,
                 "Tapşırıq tamamlandı",
                 $"Tapşırıq tamamlandı: {task.Title}",
                 "task",
@@ -501,7 +496,7 @@ public class TaskService : ITaskService
             _context,
             task.Assignments.Select(a => a.AssigneeId).Append(task.CreatorId),
             authorId,
-            "task_comment",
+            NotificationType.TaskComment,
             "Tapşırığa yeni şərh",
             $"{author.FullName} şərh yazdı: {task.Title}",
             "task",
@@ -674,7 +669,7 @@ public class TaskService : ITaskService
             _context,
             newAssigneeIds,
             requesterId,
-            "subtask_assigned",
+            NotificationType.SubtaskAssigned,
             "Alt tapşırıq təyin edildi",
             $"Sizə alt tapşırıq təyin edildi: {subTask.Title}",
             "subtask",
@@ -741,7 +736,7 @@ public class TaskService : ITaskService
             _context,
             [reviewerId],
             requesterId,
-            "subtask_approval_requested",
+            NotificationType.SubtaskApprovalRequested,
             "Alt tapşırıq təsdiq gözləyir",
             $"İcraçı alt tapşırığın tamamlanmasını təsdiqə göndərdi: {subTask.Title}",
             "subtask",
@@ -793,7 +788,7 @@ public class TaskService : ITaskService
             _context,
             recipients,
             requesterId,
-            approve ? "subtask_approved" : "subtask_returned",
+            approve ? NotificationType.SubtaskApproved : NotificationType.SubtaskReturned,
             approve ? "Alt tapşırıq təsdiqləndi" : "Alt tapşırıq düzəliş üçün qaytarıldı",
             approve
                 ? $"Rəhbər alt tapşırığı təsdiqlədi: {subTask.Title}"
@@ -850,7 +845,7 @@ public class TaskService : ITaskService
             _context,
             [task.CreatorId],
             requesterId,
-            "subtask_submission_withdrawn",
+            NotificationType.SubtaskSubmissionWithdrawn,
             "Alt tapşırıq təsdiqi geri götürüldü",
             $"İcraçı alt tapşırığın təsdiqə göndərilməsini geri götürdü: {subTask.Title}",
             "subtask",

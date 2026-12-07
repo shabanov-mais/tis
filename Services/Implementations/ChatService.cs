@@ -74,7 +74,7 @@ public class ChatService : IChatService
                 _context,
                 [recipient.Id],
                 sender.Id,
-                "chat_message",
+                NotificationType.ChatMessage,
                 "Yeni mesaj",
                 $"{sender.FullName} sizə mesaj göndərdi.",
                 "chat",

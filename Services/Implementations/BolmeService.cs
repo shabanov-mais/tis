@@ -29,16 +29,16 @@ public class BolmeService : IBolmeService
             .Include(b => b.Muessise)
             .Include(b => b.Users);
 
-        if (user.Role == "SuperAdmin")
+        if (UserRoleValues.Is(user.Role, UserRole.SuperAdmin))
         {
             if (muessiseId.HasValue)
                 query = query.Where(b => b.MuessiseId == muessiseId.Value);
         }
-        else if (user.Role == "Admin")
+        else if (UserRoleValues.Is(user.Role, UserRole.Admin))
         {
             query = query.Where(b => b.MuessiseId == user.MuessiseId);
         }
-        else if (user.Role == "BolmeAdmin")
+        else if (UserRoleValues.Is(user.Role, UserRole.DepartmentAdmin))
         {
             query = query.Where(b => b.Id == user.BolmeId);
         }
@@ -90,7 +90,7 @@ public class BolmeService : IBolmeService
             {
                 UserName = dto.AdminUsername.Trim(),
                 FullName = dto.AdminFullName.Trim(),
-                Role = "BolmeAdmin",
+                Role = UserRoleValues.ToStoredValue(UserRole.DepartmentAdmin),
                 MuessiseId = dto.MuessiseId,
                 BolmeId = bolme.Id
             };
@@ -173,8 +173,8 @@ public class BolmeService : IBolmeService
         var user = await GetUserAsync(userId);
         if (user is null)
             return false;
-        if (user.Role == "SuperAdmin")
+        if (UserRoleValues.Is(user.Role, UserRole.SuperAdmin))
             return true;
-        return user.Role == "Admin" && user.MuessiseId == muessiseId;
+        return UserRoleValues.Is(user.Role, UserRole.Admin) && user.MuessiseId == muessiseId;
     }
 }

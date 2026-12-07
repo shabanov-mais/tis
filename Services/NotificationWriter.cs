@@ -6,7 +6,7 @@ public static class NotificationWriter
         AppDbContext context,
         IEnumerable<Guid> userIds,
         Guid actorId,
-        string type,
+        NotificationType type,
         string title,
         string message,
         string? relatedEntityType = null,
@@ -17,7 +17,7 @@ public static class NotificationWriter
             context.UserNotifications.Add(new UserNotification
             {
                 UserId = userId,
-                Type = type,
+                Type = type.ToStorageValue(),
                 Title = title,
                 Message = message,
                 RelatedEntityType = relatedEntityType,

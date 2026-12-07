@@ -28,7 +28,7 @@ public class MuessiseService : IMuessiseService
             .Include(m => m.Bolmeler)
             .ToListAsync();
 
-        if (current.Role != "SuperAdmin")
+        if (!UserRoleValues.Is(current.Role, UserRole.SuperAdmin))
         {
             return new(
                 ServiceResultStatus.Success,
@@ -55,7 +55,7 @@ public class MuessiseService : IMuessiseService
         if (current is null)
             return new(ServiceResultStatus.Unauthorized);
 
-        if (current.Role != "SuperAdmin" && current.MuessiseId != id)
+        if (!UserRoleValues.Is(current.Role, UserRole.SuperAdmin) && current.MuessiseId != id)
             return new(ServiceResultStatus.Forbidden);
 
         var muessise = await _context.Muessiseler
@@ -104,7 +104,7 @@ public class MuessiseService : IMuessiseService
         {
             UserName = dto.AdminUsername.Trim(),
             FullName = dto.AdminFullName.Trim(),
-            Role = "Admin",
+            Role = UserRoleValues.ToStoredValue(UserRole.Admin),
             MuessiseId = muessise.Id
         };
 
@@ -141,8 +141,8 @@ public class MuessiseService : IMuessiseService
         if (current is null)
             return new(ServiceResultStatus.Unauthorized);
 
-        if (current.Role != "SuperAdmin" &&
-            !(current.Role == "Admin" && current.MuessiseId == id))
+        if (!UserRoleValues.Is(current.Role, UserRole.SuperAdmin) &&
+            !(UserRoleValues.Is(current.Role, UserRole.Admin) && current.MuessiseId == id))
             return new(ServiceResultStatus.Forbidden);
 
         var muessise = await _context.Muessiseler.FindAsync(id);
@@ -192,5 +192,5 @@ public class MuessiseService : IMuessiseService
         _userManager.FindByIdAsync(userId.ToString());
 
     private async Task<bool> IsSuperAdminAsync(Guid userId) =>
-        (await GetUserAsync(userId))?.Role == "SuperAdmin";
+        UserRoleValues.Is((await GetUserAsync(userId))?.Role, UserRole.SuperAdmin);
 }

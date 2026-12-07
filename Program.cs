@@ -345,14 +345,15 @@ namespace TaskApi
                 // catch { /* Sütun artıq mövcuddursa keç */ }
 
                 // SuperAdmin seed
-                var superAdminExists = userManager.Users.Any(u => u.Role == "SuperAdmin");
+                var superAdminRole = UserRoleValues.ToStoredValue(UserRole.SuperAdmin);
+                var superAdminExists = userManager.Users.Any(u => u.Role == superAdminRole);
                 if (!superAdminExists)
                 {
                     var superAdmin = new AppUser
                     {
                         UserName = "superadmin",
                         FullName = "Super Administrator",
-                        Role = "SuperAdmin"
+                        Role = superAdminRole
                     };
                     await userManager.CreateAsync(superAdmin, "SuperAdmin@123");
                 }
@@ -442,41 +443,41 @@ namespace TaskApi
             var p = path.ToLowerInvariant();
             bool POST = method == "POST", PUT = method == "PUT", DEL = method == "DELETE", PATCH = method == "PATCH";
 
-            if (p.StartsWith("/api/auth/register")) return ("istifadeci_yarat", "istifadəçi yaratdı");
-            if (p.StartsWith("/api/auth/change-credentials")) return ("parol_deyis", "giriş məlumatını dəyişdi");
+            if (p.StartsWith("/api/auth/register")) return (AuditEventType.UserCreated.ToStorageValue(), "istifadəçi yaratdı");
+            if (p.StartsWith("/api/auth/change-credentials")) return (AuditEventType.CredentialsChanged.ToStorageValue(), "giriş məlumatını dəyişdi");
 
-            if (p.StartsWith("/api/users") && PUT) return ("istifadeci_redakte", "istifadəçi məlumatını dəyişdi");
-            if (p.StartsWith("/api/users") && DEL) return ("istifadeci_sil", "istifadəçi sildi");
+            if (p.StartsWith("/api/users") && PUT) return (AuditEventType.UserUpdated.ToStorageValue(), "istifadəçi məlumatını dəyişdi");
+            if (p.StartsWith("/api/users") && DEL) return (AuditEventType.UserDeleted.ToStorageValue(), "istifadəçi sildi");
 
             if (p.StartsWith("/api/tasks"))
             {
-                if (p.Contains("/complete")) return ("tapsirig_tamamla", "tapşırığı tamamladı");
-                if (p.Contains("/status")) return ("tapsirig_status", "tapşırıq statusunu dəyişdi");
-                if (p.Contains("/comments")) return ("tapsirig_serh", "tapşırığa şərh yazdı");
-                if (p.Contains("/subtasks")) return ("tapsirig_alt", "alt tapşırıq dəyişdi");
-                if (POST) return ("tapsirig_yarat", "tapşırıq yaratdı");
-                if (PUT) return ("tapsirig_redakte", "tapşırığı redaktə etdi");
-                if (DEL) return ("tapsirig_sil", "tapşırıq sildi");
+                if (p.Contains("/complete")) return (AuditEventType.TaskCompleted.ToStorageValue(), "tapşırığı tamamladı");
+                if (p.Contains("/status")) return (AuditEventType.TaskStatusChanged.ToStorageValue(), "tapşırıq statusunu dəyişdi");
+                if (p.Contains("/comments")) return (AuditEventType.TaskCommented.ToStorageValue(), "tapşırığa şərh yazdı");
+                if (p.Contains("/subtasks")) return (AuditEventType.SubtaskChanged.ToStorageValue(), "alt tapşırıq dəyişdi");
+                if (POST) return (AuditEventType.TaskCreated.ToStorageValue(), "tapşırıq yaratdı");
+                if (PUT) return (AuditEventType.TaskUpdated.ToStorageValue(), "tapşırığı redaktə etdi");
+                if (DEL) return (AuditEventType.TaskDeleted.ToStorageValue(), "tapşırıq sildi");
             }
 
-            if (p.StartsWith("/api/announcements") && POST) return ("elan_gonder", "elan göndərdi");
-            if (p.StartsWith("/api/announcements") && DEL) return ("elan_sil", "elan sildi");
+            if (p.StartsWith("/api/announcements") && POST) return (AuditEventType.AnnouncementSent.ToStorageValue(), "elan göndərdi");
+            if (p.StartsWith("/api/announcements") && DEL) return (AuditEventType.AnnouncementDeleted.ToStorageValue(), "elan sildi");
 
-            if (p.StartsWith("/api/muessiseler") && POST) return ("muessise_yarat", "müəssisə yaratdı");
-            if (p.StartsWith("/api/muessiseler") && PUT) return ("muessise_redakte", "müəssisəni dəyişdi");
-            if (p.StartsWith("/api/muessiseler") && DEL) return ("muessise_sil", "müəssisə sildi");
+            if (p.StartsWith("/api/muessiseler") && POST) return (AuditEventType.InstitutionCreated.ToStorageValue(), "müəssisə yaratdı");
+            if (p.StartsWith("/api/muessiseler") && PUT) return (AuditEventType.InstitutionUpdated.ToStorageValue(), "müəssisəni dəyişdi");
+            if (p.StartsWith("/api/muessiseler") && DEL) return (AuditEventType.InstitutionDeleted.ToStorageValue(), "müəssisə sildi");
 
-            if (p.StartsWith("/api/bolmeler") && POST) return ("bolme_yarat", "bölmə yaratdı");
-            if (p.StartsWith("/api/bolmeler") && PUT) return ("bolme_redakte", "bölməni dəyişdi");
-            if (p.StartsWith("/api/bolmeler") && DEL) return ("bolme_sil", "bölmə sildi");
+            if (p.StartsWith("/api/bolmeler") && POST) return (AuditEventType.DepartmentCreated.ToStorageValue(), "bölmə yaratdı");
+            if (p.StartsWith("/api/bolmeler") && PUT) return (AuditEventType.DepartmentUpdated.ToStorageValue(), "bölməni dəyişdi");
+            if (p.StartsWith("/api/bolmeler") && DEL) return (AuditEventType.DepartmentDeleted.ToStorageValue(), "bölmə sildi");
 
-            if (p.StartsWith("/api/chat/messages") && POST) return ("mesaj", "mesaj göndərdi");
-            if (p.StartsWith("/api/chat/messages") && PATCH) return ("mesaj_redakte", "mesajı redaktə etdi");
-            if (p.StartsWith("/api/chat/messages") && DEL) return ("mesaj_sil", "mesajı sildi");
+            if (p.StartsWith("/api/chat/messages") && POST) return (AuditEventType.ChatMessageSent.ToStorageValue(), "mesaj göndərdi");
+            if (p.StartsWith("/api/chat/messages") && PATCH) return (AuditEventType.ChatMessageUpdated.ToStorageValue(), "mesajı redaktə etdi");
+            if (p.StartsWith("/api/chat/messages") && DEL) return (AuditEventType.ChatMessageDeleted.ToStorageValue(), "mesajı sildi");
 
-            if (p.StartsWith("/api/notes") && POST) return ("qeyd_yarat", "qeyd yaratdı");
-            if (p.StartsWith("/api/notes") && PUT) return ("qeyd_redakte", "qeydi redaktə etdi");
-            if (p.StartsWith("/api/notes") && DEL) return ("qeyd_sil", "qeyd sildi");
+            if (p.StartsWith("/api/notes") && POST) return (AuditEventType.NoteCreated.ToStorageValue(), "qeyd yaratdı");
+            if (p.StartsWith("/api/notes") && PUT) return (AuditEventType.NoteUpdated.ToStorageValue(), "qeydi redaktə etdi");
+            if (p.StartsWith("/api/notes") && DEL) return (AuditEventType.NoteDeleted.ToStorageValue(), "qeyd sildi");
 
             return (method, $"{method} {path}");
         }

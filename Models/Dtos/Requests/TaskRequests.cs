@@ -32,7 +32,7 @@ public class UpdateTaskDto
     public List<AssigneeUpdateDto> Assignees { get; set; } = [];
     public DateTime? Deadline { get; set; }
     public List<CreateTaskFileDto> Files { get; set; } = [];
-    public int? Priority { get; set; }
+    public Priority? Priority { get; set; }
 }
 
 public class AssigneeUpdateDto

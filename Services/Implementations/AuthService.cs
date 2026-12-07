@@ -35,28 +35,47 @@ public class AuthService : IAuthService
         if (caller is null)
             return new(ServiceResultStatus.Unauthorized);
 
-        var callerRole = caller.Role;
-        if (callerRole is not ("Admin" or "BolmeAdmin" or "SuperAdmin"))
+        if (!UserRoleValues.TryParse(caller.Role, out var callerRole) ||
+            !UserRoleValues.CanManageUsers(callerRole))
             return new(ServiceResultStatus.Forbidden);
 
-        var newRole = string.IsNullOrWhiteSpace(dto.Role) ? "İşçi" : dto.Role.Trim();
+        var requestedRole = string.IsNullOrWhiteSpace(dto.Role)
+            ? UserRole.Employee
+            : UserRoleValues.TryParse(dto.Role.Trim(), out var parsedRole)
+                ? parsedRole
+                : (UserRole?)null;
+        if (!requestedRole.HasValue)
+            return new(ServiceResultStatus.Forbidden);
+
         var allowedRoles = callerRole switch
         {
-            "SuperAdmin" => new[] { "İşçi", "Müavin", "BolmeAdmin", "Admin", "SuperAdmin" },
-            "Admin" => new[] { "İşçi", "Müavin", "BolmeAdmin" },
-            "BolmeAdmin" => new[] { "İşçi", "Müavin" },
-            _ => Array.Empty<string>()
+            UserRole.SuperAdmin => new[]
+            {
+                UserRole.Employee,
+                UserRole.Deputy,
+                UserRole.DepartmentAdmin,
+                UserRole.Admin,
+                UserRole.SuperAdmin
+            },
+            UserRole.Admin => new[]
+            {
+                UserRole.Employee,
+                UserRole.Deputy,
+                UserRole.DepartmentAdmin
+            },
+            UserRole.DepartmentAdmin => new[] { UserRole.Employee, UserRole.Deputy },
+            _ => Array.Empty<UserRole>()
         };
-        if (!allowedRoles.Contains(newRole))
+        if (!allowedRoles.Contains(requestedRole.Value))
             return new(ServiceResultStatus.Forbidden);
 
         Guid? muessiseId = dto.MuessiseId;
         Guid? bolmeId = dto.BolmeId;
-        if (callerRole == "Admin")
+        if (callerRole == UserRole.Admin)
         {
             muessiseId = caller.MuessiseId;
         }
-        else if (callerRole == "BolmeAdmin")
+        else if (callerRole == UserRole.DepartmentAdmin)
         {
             muessiseId = caller.MuessiseId;
             bolmeId = caller.BolmeId;
@@ -70,7 +89,7 @@ public class AuthService : IAuthService
             FullName = dto.FullName,
             Department = dto.Department,
             UserName = dto.Username,
-            Role = newRole,
+            Role = UserRoleValues.ToStoredValue(requestedRole.Value),
             MuessiseId = muessiseId,
             BolmeId = bolmeId
         };
@@ -112,7 +131,7 @@ public class AuthService : IAuthService
 
         _context.ActivityLogs.Add(new ActivityLogItem
         {
-            Type = "giris",
+            Type = AuditEventType.Login.ToStorageValue(),
             UserFullName = user.FullName,
             UserLogin = user.UserName ?? string.Empty,
             Description = $"{user.FullName} ({user.Role}) sistemə daxil oldu"
