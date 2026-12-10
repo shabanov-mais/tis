@@ -33,19 +33,13 @@ public class TasksController : ControllerBase
     [HttpGet("all")]
     public async Task<IActionResult> GetAll()
     {
-        var result = await _taskService.GetAllTasksForAdminAsync(CurrentUserId);
-        return result.Status == ServiceResultStatus.Success
-            ? Ok(result.Value)
-            : Forbid();
+        return Ok(await _taskService.GetAllTasksForAdminAsync(CurrentUserId));
     }
 
     [HttpGet("scope")]
     public async Task<IActionResult> GetInScope()
     {
-        var result = await _taskService.GetTasksInScopeAsync(CurrentUserId);
-        return result.Status == ServiceResultStatus.Unauthorized
-            ? Unauthorized()
-            : Ok(result.Value);
+        return Ok(await _taskService.GetTasksInScopeAsync(CurrentUserId));
     }
 
     [HttpGet("{id}")]
@@ -87,6 +81,14 @@ public class TasksController : ControllerBase
         return NoContent();
     }
 
+    [HttpPost("{id}/submit-completion")]
+    public async Task<IActionResult> SubmitCompletion(Guid id)
+        => Ok(await _taskService.SubmitTaskCompletionAsync(id, CurrentUserId));
+
+    [HttpPatch("{id}/completion-review")]
+    public async Task<IActionResult> ReviewCompletion(Guid id, [FromBody] ReviewSubTaskDto dto)
+        => Ok(await _taskService.ReviewTaskCompletionAsync(id, CurrentUserId, dto.Approve));
+
     [HttpPost("{id}/read")]
     public async Task<IActionResult> MarkAsRead(Guid id)
     {
@@ -99,6 +101,13 @@ public class TasksController : ControllerBase
     {
         var comment = await _taskService.AddCommentAsync(id, CurrentUserId, dto);
         return Ok(comment);
+    }
+
+    [HttpDelete("{id}/comments/{commentId}")]
+    public async Task<IActionResult> DeleteComment(Guid id, Guid commentId)
+    {
+        await _taskService.DeleteCommentAsync(id, commentId, CurrentUserId);
+        return NoContent();
     }
 
     [HttpDelete("{id}")]

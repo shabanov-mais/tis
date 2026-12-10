@@ -9,6 +9,8 @@ public class UserDto
     public string? Department { get; set; }
     public string? AtaAdi { get; set; }
     public string? Rutbe { get; set; }
+    public bool? RutbeHerbidir { get; set; }
+    public int? RutbeIyerarxiyaSirasi { get; set; }
     public string? Vezife { get; set; }
     public Guid? MuessiseId { get; set; }
     public Guid? BolmeId { get; set; }

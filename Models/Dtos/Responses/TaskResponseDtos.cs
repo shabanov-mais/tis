@@ -12,6 +12,13 @@ public class TaskResponseDto
     public bool IsSelfAssigned { get; set; }
     public bool IsCompleted { get; set; }
     public DateTime? CompletedAt { get; set; }
+    public string CompletionApprovalStatus { get; set; } =
+        nameof(TaskCompletionApprovalStatus.NotSubmitted);
+    public Guid? CompletionSubmittedById { get; set; }
+    public DateTime? CompletionSubmittedAt { get; set; }
+    public Guid? CompletionReviewerId { get; set; }
+    public Guid? CompletionReviewedById { get; set; }
+    public DateTime? CompletionReviewedAt { get; set; }
     public string CreatorName { get; set; } = string.Empty;
     public string CreatorLogin { get; set; } = string.Empty;
     public List<string> Oxumamislar { get; set; } = [];
@@ -28,6 +35,8 @@ public class TaskRoutingStepDto
     public Guid FromUserId { get; set; }
     public string? FromName { get; set; }
     public string? FromLogin { get; set; }
+    public string? FromPosition { get; set; }
+    public string? FromRank { get; set; }
     public DateTime AssignedAt { get; set; }
     public List<TaskRoutingRecipientDto> Recipients { get; set; } = [];
 }
@@ -37,6 +46,8 @@ public class TaskRoutingRecipientDto
     public Guid UserId { get; set; }
     public string FullName { get; set; } = string.Empty;
     public string Login { get; set; } = string.Empty;
+    public string? Position { get; set; }
+    public string? Rank { get; set; }
     public bool IsInformationOnly { get; set; }
 }
 
@@ -45,6 +56,8 @@ public class AssigneeDto
     public Guid UserId { get; set; }
     public string FullName { get; set; } = string.Empty;
     public string Login { get; set; } = string.Empty;
+    public string? Position { get; set; }
+    public string? Rank { get; set; }
     public Guid? DelegatedById { get; set; }
     public string Status { get; set; } = string.Empty;
     public bool IsNezaretci { get; set; }
@@ -63,6 +76,11 @@ public class CommentDto
     public long FileSize { get; set; }
     public string? ContentType { get; set; }
     public string? Base64Data { get; set; }
+    public Guid? ReplyToCommentId { get; set; }
+    public string? ReplyToAuthorName { get; set; }
+    public string? ReplyToText { get; set; }
+    public bool IsDeleted { get; set; }
+    public List<string> ReadBy { get; set; } = [];
     public DateTime CreatedAt { get; set; }
 }
 

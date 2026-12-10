@@ -1,5 +1,7 @@
 using TaskApi.Data;
 
+namespace TaskApi.Services.Implementations;
+
 public static class NotificationWriter
 {
     public static void Add(

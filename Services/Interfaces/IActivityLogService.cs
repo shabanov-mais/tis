@@ -4,5 +4,5 @@ namespace TaskApi.Services.Interfaces;
 
 public interface IActivityLogService
 {
-    Task<ServiceResult<List<ActivityLogDto>>> GetAllAsync(Guid callerId);
+    Task<List<ActivityLogDto>> GetAllAsync(Guid callerId);
 }

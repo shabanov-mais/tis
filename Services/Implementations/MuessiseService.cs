@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using TaskApi.Data;
 using TaskApi.Services;
+using TaskApi.Services.Exceptions;
 using TaskApi.Services.Interfaces;
 
 namespace TaskApi.Services.Implementations;
@@ -17,11 +18,11 @@ public class MuessiseService : IMuessiseService
         _userManager = userManager;
     }
 
-    public async Task<ServiceResult<List<object>>> GetAllAsync(Guid callerId)
+    public async Task<List<object>> GetAllAsync(Guid callerId)
     {
         var current = await GetUserAsync(callerId);
         if (current is null)
-            return new(ServiceResultStatus.Unauthorized);
+            throw new ServiceException(ServiceErrorKind.Unauthorized);
 
         var muessiseler = await _context.Muessiseler
             .Include(m => m.Users)
@@ -30,14 +31,10 @@ public class MuessiseService : IMuessiseService
 
         if (!UserRoleValues.Is(current.Role, UserRole.SuperAdmin))
         {
-            return new(
-                ServiceResultStatus.Success,
-                muessiseler.Select(m => (object)new { m.Id, m.Ad, m.Logo }).ToList());
+            return muessiseler.Select(m => (object)new { m.Id, m.Ad, m.Logo }).ToList();
         }
 
-        return new(
-            ServiceResultStatus.Success,
-            muessiseler.Select(m => (object)new MuessiseDto
+        return muessiseler.Select(m => (object)new MuessiseDto
             {
                 Id = m.Id,
                 Ad = m.Ad,
@@ -46,28 +43,26 @@ public class MuessiseService : IMuessiseService
                 UserCount = m.Users.Count,
                 BolmeCount = m.Bolmeler.Count,
                 Logo = m.Logo
-            }).ToList());
+            }).ToList();
     }
 
-    public async Task<ServiceResult<MuessiseDto>> GetByIdAsync(Guid id, Guid callerId)
+    public async Task<MuessiseDto> GetByIdAsync(Guid id, Guid callerId)
     {
         var current = await GetUserAsync(callerId);
         if (current is null)
-            return new(ServiceResultStatus.Unauthorized);
+            throw new ServiceException(ServiceErrorKind.Unauthorized);
 
         if (!UserRoleValues.Is(current.Role, UserRole.SuperAdmin) && current.MuessiseId != id)
-            return new(ServiceResultStatus.Forbidden);
+            throw new ServiceException(ServiceErrorKind.Forbidden);
 
         var muessise = await _context.Muessiseler
             .Include(m => m.Users)
             .Include(m => m.Bolmeler)
             .FirstOrDefaultAsync(m => m.Id == id);
         if (muessise is null)
-            return new(ServiceResultStatus.NotFound);
+            throw new ServiceException(ServiceErrorKind.NotFound);
 
-        return new(
-            ServiceResultStatus.Success,
-            new MuessiseDto
+        return new MuessiseDto
             {
                 Id = muessise.Id,
                 Ad = muessise.Ad,
@@ -76,18 +71,18 @@ public class MuessiseService : IMuessiseService
                 UserCount = muessise.Users.Count,
                 BolmeCount = muessise.Bolmeler.Count,
                 Logo = muessise.Logo
-            });
+            };
     }
 
-    public async Task<ServiceResult<MuessiseDto>> CreateAsync(
+    public async Task<MuessiseDto> CreateAsync(
         CreateMuessiseDto dto,
         Guid callerId)
     {
         if (!await IsSuperAdminAsync(callerId))
-            return new(ServiceResultStatus.Forbidden);
+            throw new ServiceException(ServiceErrorKind.Forbidden);
 
         if (await _userManager.FindByNameAsync(dto.AdminUsername) is not null)
-            return new(ServiceResultStatus.BadRequest, Message: "Bu login artıq istifadə olunub.");
+            throw new ServiceException(ServiceErrorKind.BadRequest, message: "Bu login artıq istifadə olunub.");
 
         var muessise = new Muessise
         {
@@ -113,14 +108,10 @@ public class MuessiseService : IMuessiseService
         {
             _context.Muessiseler.Remove(muessise);
             await _context.SaveChangesAsync();
-            return new(
-                ServiceResultStatus.BadRequest,
-                Errors: result.Errors.Select(e => e.Description).ToList());
+            throw new ServiceException(ServiceErrorKind.BadRequest, errors: result.Errors.Select(IdentityErrorLocalizer.Localize).ToList());
         }
 
-        return new(
-            ServiceResultStatus.Success,
-            new MuessiseDto
+        return new MuessiseDto
             {
                 Id = muessise.Id,
                 Ad = muessise.Ad,
@@ -129,25 +120,25 @@ public class MuessiseService : IMuessiseService
                 UserCount = 1,
                 BolmeCount = 0,
                 Logo = muessise.Logo
-            });
+            };
     }
 
-    public async Task<ServiceResult<MuessiseDto>> UpdateAsync(
+    public async Task<MuessiseDto> UpdateAsync(
         Guid id,
         UpdateMuessiseDto dto,
         Guid callerId)
     {
         var current = await GetUserAsync(callerId);
         if (current is null)
-            return new(ServiceResultStatus.Unauthorized);
+            throw new ServiceException(ServiceErrorKind.Unauthorized);
 
         if (!UserRoleValues.Is(current.Role, UserRole.SuperAdmin) &&
             !(UserRoleValues.Is(current.Role, UserRole.Admin) && current.MuessiseId == id))
-            return new(ServiceResultStatus.Forbidden);
+            throw new ServiceException(ServiceErrorKind.Forbidden);
 
         var muessise = await _context.Muessiseler.FindAsync(id);
         if (muessise is null)
-            return new(ServiceResultStatus.NotFound);
+            throw new ServiceException(ServiceErrorKind.NotFound);
 
         if (!string.IsNullOrWhiteSpace(dto.Ad))
             muessise.Ad = dto.Ad.Trim();
@@ -156,36 +147,34 @@ public class MuessiseService : IMuessiseService
 
         await _context.SaveChangesAsync();
 
-        return new(
-            ServiceResultStatus.Success,
-            new MuessiseDto
+        return new MuessiseDto
             {
                 Id = muessise.Id,
                 Ad = muessise.Ad,
                 AdminUsername = muessise.AdminUsername,
                 YaranmaTarixi = muessise.YaranmaTarixi,
                 Logo = muessise.Logo
-            });
+            };
     }
 
-    public async Task<ServiceResult<bool>> DeleteAsync(Guid id, Guid callerId)
+    public async Task DeleteAsync(Guid id, Guid callerId)
     {
         if (!await IsSuperAdminAsync(callerId))
-            return new(ServiceResultStatus.Forbidden);
+            throw new ServiceException(ServiceErrorKind.Forbidden);
 
         var muessise = await _context.Muessiseler
             .Include(m => m.Users)
             .Include(m => m.Bolmeler)
             .FirstOrDefaultAsync(m => m.Id == id);
         if (muessise is null)
-            return new(ServiceResultStatus.NotFound);
+            throw new ServiceException(ServiceErrorKind.NotFound);
 
         foreach (var user in muessise.Users.ToList())
             await _userManager.DeleteAsync(user);
 
         _context.Muessiseler.Remove(muessise);
         await _context.SaveChangesAsync();
-        return new(ServiceResultStatus.Success, true);
+        return;
     }
 
     private Task<AppUser?> GetUserAsync(Guid userId) =>

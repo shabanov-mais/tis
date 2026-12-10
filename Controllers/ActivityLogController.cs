@@ -22,10 +22,7 @@ namespace TaskApi.Controllers
         [HttpGet]
         public async Task<IActionResult> GetAll()
         {
-            var result = await _activityLogService.GetAllAsync(CurrentUserId);
-            return result.Status == ServiceResultStatus.Success
-                ? Ok(result.Value)
-                : Forbid();
+            return Ok(await _activityLogService.GetAllAsync(CurrentUserId));
         }
 
         // Audit artıq serverdə mərkəzi middleware ilə avtomatik yazılır.

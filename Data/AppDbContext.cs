@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using TaskApi.Models.Entities;
 
 namespace TaskApi.Data
 {
@@ -11,6 +12,7 @@ namespace TaskApi.Data
         public DbSet<TaskItem> Tasks => Set<TaskItem>();
         public DbSet<TaskAssignment> TaskAssignments => Set<TaskAssignment>();
         public DbSet<TaskComment> TaskComments => Set<TaskComment>();
+        public DbSet<TaskCommentRead> TaskCommentReads => Set<TaskCommentRead>();
         public DbSet<TaskFile> TaskFiles => Set<TaskFile>();
         public DbSet<Announcement> Announcements => Set<Announcement>();
         public DbSet<AnnouncementRead> AnnouncementReads => Set<AnnouncementRead>();
@@ -22,10 +24,15 @@ namespace TaskApi.Data
         public DbSet<SubTask> SubTasks => Set<SubTask>();
         public DbSet<SubTaskAssignment> SubTaskAssignments => Set<SubTaskAssignment>();
         public DbSet<UserNotification> UserNotifications => Set<UserNotification>();
+        public DbSet<UserRank> UserRanks => Set<UserRank>();
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
+
+            builder.Entity<UserRank>()
+                .HasIndex(r => r.Name)
+                .IsUnique();
 
             // NoAction: Muessise silinəndə AppUser.MuessiseId-ni silməzdən əvvəl
             // kodda null etmək lazımdır (MSSQL çoxlu cascade yoluna icazə vermir)
@@ -106,6 +113,24 @@ namespace TaskApi.Data
 
             builder.Entity<UserNotification>()
                 .HasIndex(n => new { n.UserId, n.IsRead, n.CreatedAt });
+
+            builder.Entity<TaskCommentRead>()
+                .ToTable("TaskCommentReads");
+
+            builder.Entity<TaskCommentRead>()
+                .HasKey(r => new { r.CommentId, r.UserId });
+
+            builder.Entity<TaskCommentRead>()
+                .HasOne(r => r.Comment)
+                .WithMany(c => c.ReadReceipts)
+                .HasForeignKey(r => r.CommentId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            builder.Entity<TaskCommentRead>()
+                .HasOne(r => r.User)
+                .WithMany()
+                .HasForeignKey(r => r.UserId)
+                .OnDelete(DeleteBehavior.NoAction);
         }
     }
 }

@@ -27,10 +27,7 @@ namespace TaskApi.Controllers
         [HttpPost("messages")]
         public async Task<IActionResult> Send([FromBody] SendChatMessageDto dto)
         {
-            var result = await _chatService.SendAsync(dto, CurrentLogin);
-            return result.Status == ServiceResultStatus.Success
-                ? Ok(result.Value)
-                : BadRequest(new { message = result.Message });
+            return Ok(await _chatService.SendAsync(dto, CurrentLogin));
         }
 
         [HttpPatch("messages/read")]
@@ -43,15 +40,15 @@ namespace TaskApi.Controllers
         [HttpDelete("messages/{id}")]
         public async Task<IActionResult> Delete(Guid id)
         {
-            var result = await _chatService.DeleteAsync(id, CurrentLogin);
-            return ToActionResult(result);
+            await _chatService.DeleteAsync(id, CurrentLogin);
+            return NoContent();
         }
 
         [HttpPatch("messages/{id}")]
         public async Task<IActionResult> Edit(Guid id, [FromBody] EditChatMessageDto dto)
         {
-            var result = await _chatService.EditAsync(id, dto, CurrentLogin);
-            return ToActionResult(result);
+            await _chatService.EditAsync(id, dto, CurrentLogin);
+            return NoContent();
         }
 
         [HttpGet("unread")]
@@ -80,13 +77,5 @@ namespace TaskApi.Controllers
             return Ok(await _chatService.GetConversationsAsync(CurrentLogin));
         }
 
-        private IActionResult ToActionResult(ServiceResult<bool> result) =>
-            result.Status switch
-            {
-                ServiceResultStatus.Success => NoContent(),
-                ServiceResultStatus.NotFound => NotFound(),
-                ServiceResultStatus.Forbidden => Forbid(),
-                _ => throw new InvalidOperationException("Naməlum mesaj əməliyyatı nəticəsi.")
-            };
     }
 }

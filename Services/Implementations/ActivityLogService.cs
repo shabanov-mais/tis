@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using TaskApi.Data;
 using TaskApi.Services;
+using TaskApi.Services.Exceptions;
 using TaskApi.Services.Interfaces;
 
 namespace TaskApi.Services.Implementations;
@@ -17,13 +18,13 @@ public class ActivityLogService : IActivityLogService
         _userManager = userManager;
     }
 
-    public async Task<ServiceResult<List<ActivityLogDto>>> GetAllAsync(Guid callerId)
+    public async Task<List<ActivityLogDto>> GetAllAsync(Guid callerId)
     {
         var user = await _userManager.FindByIdAsync(callerId.ToString());
         if (user is null ||
             !UserRoleValues.TryParse(user.Role, out var userRole) ||
             !UserRoleValues.CanManageUsers(userRole))
-            return new(ServiceResultStatus.Forbidden);
+            throw new ServiceException(ServiceErrorKind.Forbidden);
 
         IQueryable<ActivityLogItem> query = _context.ActivityLogs
             .OrderByDescending(log => log.CreatedAt);
@@ -42,9 +43,7 @@ public class ActivityLogService : IActivityLogService
         }
 
         var logs = await query.Take(500).ToListAsync();
-        return new(
-            ServiceResultStatus.Success,
-            logs.Select(log => new ActivityLogDto
+        return logs.Select(log => new ActivityLogDto
             {
                 Id = log.Id,
                 Type = log.Type,
@@ -52,6 +51,6 @@ public class ActivityLogService : IActivityLogService
                 UserLogin = log.UserLogin,
                 Description = log.Description,
                 CreatedAt = log.CreatedAt
-            }).ToList());
+            }).ToList();
     }
 }

@@ -25,48 +25,34 @@ namespace TaskApi.Controllers
         [HttpGet]
         public async Task<IActionResult> GetMine()
         {
-            return ToActionResult(
-                await _announcementService.GetMineAsync(CurrentUserId, CurrentUserLogin));
+            return Ok(await _announcementService.GetMineAsync(CurrentUserId, CurrentUserLogin));
         }
 
         [HttpGet("all")]
         public async Task<IActionResult> GetAll()
         {
-            return ToActionResult(await _announcementService.GetAllAsync(CurrentUserId));
+            return Ok(await _announcementService.GetAllAsync(CurrentUserId));
         }
 
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] CreateAnnouncementDto dto)
         {
-            return ToActionResult(await _announcementService.CreateAsync(dto, CurrentUserId));
+            return Ok(await _announcementService.CreateAsync(dto, CurrentUserId));
         }
 
         [HttpPost("{id}/read")]
         public async Task<IActionResult> MarkRead(Guid id)
         {
-            var result = await _announcementService.MarkReadAsync(id, CurrentUserLogin);
-            return result.Status == ServiceResultStatus.Success
-                ? NoContent()
-                : ToActionResult(result);
+            await _announcementService.MarkReadAsync(id, CurrentUserLogin);
+            return NoContent();
         }
 
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(Guid id)
         {
-            var result = await _announcementService.DeleteAsync(id, CurrentUserId);
-            return result.Status == ServiceResultStatus.Success
-                ? NoContent()
-                : ToActionResult(result);
+            await _announcementService.DeleteAsync(id, CurrentUserId);
+            return NoContent();
         }
 
-        private IActionResult ToActionResult<T>(ServiceResult<T> result) =>
-            result.Status switch
-            {
-                ServiceResultStatus.Success => Ok(result.Value),
-                ServiceResultStatus.Unauthorized => Unauthorized(),
-                ServiceResultStatus.Forbidden => Forbid(),
-                ServiceResultStatus.NotFound => NotFound(),
-                _ => throw new InvalidOperationException("Naməlum elan əməliyyatı nəticəsi.")
-            };
     }
 }

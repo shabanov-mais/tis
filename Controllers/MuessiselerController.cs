@@ -22,47 +22,33 @@ namespace TaskApi.Controllers
         [HttpGet]
         public async Task<IActionResult> GetAll()
         {
-            return ToActionResult(await _muessiseService.GetAllAsync(CurrentUserId));
+            return Ok(await _muessiseService.GetAllAsync(CurrentUserId));
         }
 
         [HttpGet("{id}")]
         public async Task<IActionResult> GetById(Guid id)
         {
-            return ToActionResult(await _muessiseService.GetByIdAsync(id, CurrentUserId));
+            return Ok(await _muessiseService.GetByIdAsync(id, CurrentUserId));
         }
 
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] CreateMuessiseDto dto)
         {
-            return ToActionResult(await _muessiseService.CreateAsync(dto, CurrentUserId));
+            return Ok(await _muessiseService.CreateAsync(dto, CurrentUserId));
         }
 
         [HttpPut("{id}")]
         public async Task<IActionResult> Update(Guid id, [FromBody] UpdateMuessiseDto dto)
         {
-            return ToActionResult(await _muessiseService.UpdateAsync(id, dto, CurrentUserId));
+            return Ok(await _muessiseService.UpdateAsync(id, dto, CurrentUserId));
         }
 
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(Guid id)
         {
-            var result = await _muessiseService.DeleteAsync(id, CurrentUserId);
-            return result.Status == ServiceResultStatus.Success
-                ? NoContent()
-                : ToActionResult(result);
+            await _muessiseService.DeleteAsync(id, CurrentUserId);
+            return NoContent();
         }
 
-        private IActionResult ToActionResult<T>(ServiceResult<T> result) =>
-            result.Status switch
-            {
-                ServiceResultStatus.Success => Ok(result.Value),
-                ServiceResultStatus.Unauthorized => Unauthorized(),
-                ServiceResultStatus.Forbidden => Forbid(),
-                ServiceResultStatus.NotFound => NotFound(),
-                ServiceResultStatus.BadRequest when result.Message is not null =>
-                    BadRequest(result.Message),
-                ServiceResultStatus.BadRequest => BadRequest(result.Errors),
-                _ => throw new InvalidOperationException("Naməlum müəssisə əməliyyatı nəticəsi.")
-            };
     }
 }

@@ -1,9 +1,12 @@
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using TaskApi.Data;
+using TaskApi.Services;
+using TaskApi.Services.Exceptions;
 using TaskApi.Services.Interfaces;
 
 namespace TaskApi.Services.Implementations;
@@ -27,17 +30,17 @@ public class AuthService : IAuthService
         _context = context;
     }
 
-    public async Task<ServiceResult<RegisterResponseDto>> RegisterAsync(
+    public async Task<RegisterResponseDto> RegisterAsync(
         RegisterDto dto,
         Guid callerId)
     {
         var caller = await _userManager.FindByIdAsync(callerId.ToString());
         if (caller is null)
-            return new(ServiceResultStatus.Unauthorized);
+            throw new ServiceException(ServiceErrorKind.Unauthorized);
 
         if (!UserRoleValues.TryParse(caller.Role, out var callerRole) ||
             !UserRoleValues.CanManageUsers(callerRole))
-            return new(ServiceResultStatus.Forbidden);
+            throw new ServiceException(ServiceErrorKind.Forbidden);
 
         var requestedRole = string.IsNullOrWhiteSpace(dto.Role)
             ? UserRole.Employee
@@ -45,7 +48,7 @@ public class AuthService : IAuthService
                 ? parsedRole
                 : (UserRole?)null;
         if (!requestedRole.HasValue)
-            return new(ServiceResultStatus.Forbidden);
+            throw new ServiceException(ServiceErrorKind.Forbidden);
 
         var allowedRoles = callerRole switch
         {
@@ -67,7 +70,7 @@ public class AuthService : IAuthService
             _ => Array.Empty<UserRole>()
         };
         if (!allowedRoles.Contains(requestedRole.Value))
-            return new(ServiceResultStatus.Forbidden);
+            throw new ServiceException(ServiceErrorKind.Forbidden);
 
         Guid? muessiseId = dto.MuessiseId;
         Guid? bolmeId = dto.BolmeId;
@@ -82,7 +85,14 @@ public class AuthService : IAuthService
         }
 
         if (await _userManager.FindByNameAsync(dto.Username) is not null)
-            return new(ServiceResultStatus.BadRequest, Message: "Bu login artıq istifadə olunub.");
+            throw new ServiceException(ServiceErrorKind.BadRequest, message: "Bu login artıq istifadə olunub.");
+
+        var requestedRank = dto.Rutbe?.Trim();
+        var rank = string.IsNullOrWhiteSpace(requestedRank)
+            ? null
+            : await _context.UserRanks.FirstOrDefaultAsync(r => r.Name.ToLower() == requestedRank.ToLower());
+        if (!string.IsNullOrWhiteSpace(requestedRank) && rank is null)
+            throw new ServiceException(ServiceErrorKind.BadRequest, message: "Rütbə kataloqda tapılmadı.");
 
         var user = new AppUser
         {
@@ -90,41 +100,34 @@ public class AuthService : IAuthService
             Department = dto.Department,
             UserName = dto.Username,
             Role = UserRoleValues.ToStoredValue(requestedRole.Value),
+            AtaAdi = dto.AtaAdi?.Trim(),
+            Rutbe = rank?.Name,
+            Vezife = dto.Vezife?.Trim(),
             MuessiseId = muessiseId,
             BolmeId = bolmeId
         };
 
         var result = await _userManager.CreateAsync(user, dto.Password);
         if (!result.Succeeded)
-            return new(
-                ServiceResultStatus.BadRequest,
-                Errors: result.Errors.Select(e => e.Description).ToList());
+            throw new ServiceException(ServiceErrorKind.BadRequest, errors: result.Errors.Select(IdentityErrorLocalizer.Localize).ToList());
 
-        return new(
-            ServiceResultStatus.Success,
-            new RegisterResponseDto { Message = "Qeydiyyat uğurlu oldu." });
+        return new RegisterResponseDto { Message = "Qeydiyyat uğurlu oldu." };
     }
 
-    public async Task<ServiceResult<LoginResponseDto>> LoginAsync(LoginDto dto)
+    public async Task<LoginResponseDto> LoginAsync(LoginDto dto)
     {
         var user = await _userManager.FindByNameAsync(dto.Username);
         if (user is null)
-            return new(
-                ServiceResultStatus.Unauthorized,
-                Message: "İstifadəçi adı və ya şifrə yanlışdır.");
+            throw new ServiceException(ServiceErrorKind.Unauthorized, message: "İstifadəçi adı və ya şifrə yanlışdır.");
 
         var result = await _signInManager.CheckPasswordSignInAsync(
             user,
             dto.Password,
             lockoutOnFailure: true);
         if (result.IsLockedOut)
-            return new(
-                ServiceResultStatus.LockedOut,
-                Message: "Hesab çox sayda uğursuz cəhd səbəbindən müvəqqəti kilidləndi. 15 dəqiqə sonra yenidən cəhd edin.");
+            throw new ServiceException(ServiceErrorKind.LockedOut, message: "Hesab çox sayda uğursuz cəhd səbəbindən müvəqqəti kilidləndi. 15 dəqiqə sonra yenidən cəhd edin.");
         if (!result.Succeeded)
-            return new(
-                ServiceResultStatus.Unauthorized,
-                Message: "İstifadəçi adı və ya şifrə yanlışdır.");
+            throw new ServiceException(ServiceErrorKind.Unauthorized, message: "İstifadəçi adı və ya şifrə yanlışdır.");
 
         user.LastLoginAt = DateTime.UtcNow;
         await _userManager.UpdateAsync(user);
@@ -138,48 +141,44 @@ public class AuthService : IAuthService
         });
         await _context.SaveChangesAsync();
 
-        return new(
-            ServiceResultStatus.Success,
-            new LoginResponseDto
+        return new LoginResponseDto
             {
                 Token = GenerateJwtToken(user),
-                User = ToUserDto(user)
-            });
+                User = await ToUserDtoAsync(user)
+            };
     }
 
     public async Task<UserDto?> GetCurrentUserAsync(Guid userId)
     {
         var user = await _userManager.FindByIdAsync(userId.ToString());
-        return user is null ? null : ToUserDto(user);
+        return user is null ? null : await ToUserDtoAsync(user);
     }
 
-    public async Task<ServiceResult<ChangeCredentialsResponseDto>> ChangeCredentialsAsync(
+    public async Task<ChangeCredentialsResponseDto> ChangeCredentialsAsync(
         ChangeCredentialsDto dto,
         Guid userId)
     {
         var user = await _userManager.FindByIdAsync(userId.ToString());
         if (user is null)
-            return new(ServiceResultStatus.Unauthorized);
+            throw new ServiceException(ServiceErrorKind.Unauthorized);
 
         var passwordCheck = await _signInManager.CheckPasswordSignInAsync(
             user,
             dto.CurrentPassword,
             lockoutOnFailure: false);
         if (!passwordCheck.Succeeded)
-            return new(ServiceResultStatus.BadRequest, Message: "Cari şifrə yanlışdır.");
+            throw new ServiceException(ServiceErrorKind.BadRequest, message: "Cari şifrə yanlışdır.");
 
         if (!string.IsNullOrWhiteSpace(dto.NewUsername) && dto.NewUsername != user.UserName)
         {
             var existing = await _userManager.FindByNameAsync(dto.NewUsername);
             if (existing is not null)
-                return new(ServiceResultStatus.BadRequest, Message: "Bu login artıq istifadə olunub.");
+                throw new ServiceException(ServiceErrorKind.BadRequest, message: "Bu login artıq istifadə olunub.");
 
             user.UserName = dto.NewUsername;
             var updateResult = await _userManager.UpdateAsync(user);
             if (!updateResult.Succeeded)
-                return new(
-                    ServiceResultStatus.BadRequest,
-                    Errors: updateResult.Errors.Select(e => e.Description).ToList());
+                throw new ServiceException(ServiceErrorKind.BadRequest, errors: updateResult.Errors.Select(IdentityErrorLocalizer.Localize).ToList());
         }
 
         if (!string.IsNullOrWhiteSpace(dto.NewPassword))
@@ -187,31 +186,37 @@ public class AuthService : IAuthService
             var token = await _userManager.GeneratePasswordResetTokenAsync(user);
             var passResult = await _userManager.ResetPasswordAsync(user, token, dto.NewPassword);
             if (!passResult.Succeeded)
-                return new(
-                    ServiceResultStatus.BadRequest,
-                    Errors: passResult.Errors.Select(e => e.Description).ToList());
+                throw new ServiceException(ServiceErrorKind.BadRequest, errors: passResult.Errors.Select(IdentityErrorLocalizer.Localize).ToList());
         }
 
-        return new(
-            ServiceResultStatus.Success,
-            new ChangeCredentialsResponseDto
+        return new ChangeCredentialsResponseDto
             {
                 Message = "Məlumatlar yeniləndi.",
                 Token = GenerateJwtToken(user)
-            });
+            };
     }
 
-    private UserDto ToUserDto(AppUser user) => new()
+    private async Task<UserDto> ToUserDtoAsync(AppUser user)
     {
-        Id = user.Id,
-        FullName = user.FullName,
-        Username = user.UserName ?? string.Empty,
-        Role = user.Role,
-        Department = user.Department,
-        MuessiseId = user.MuessiseId,
-        BolmeId = user.BolmeId,
-        LastLoginAt = user.LastLoginAt
-    };
+        var rank = await _context.UserRanks.AsNoTracking().FirstOrDefaultAsync(r =>
+            r.Name.ToLower() == (user.Rutbe ?? string.Empty).ToLower());
+        return new UserDto
+        {
+            Id = user.Id,
+            FullName = user.FullName,
+            Username = user.UserName ?? string.Empty,
+            Role = user.Role,
+            Department = user.Department,
+            AtaAdi = user.AtaAdi,
+            Rutbe = user.Rutbe,
+            RutbeHerbidir = rank?.IsMilitary,
+            RutbeIyerarxiyaSirasi = rank?.HierarchyOrder,
+            Vezife = user.Vezife,
+            MuessiseId = user.MuessiseId,
+            BolmeId = user.BolmeId,
+            LastLoginAt = user.LastLoginAt
+        };
+    }
 
     private string GenerateJwtToken(AppUser user)
     {

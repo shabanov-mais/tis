@@ -21,41 +21,27 @@ namespace TaskApi.Controllers
         [HttpGet]
         public async Task<IActionResult> GetAll([FromQuery] Guid? muessiseId)
         {
-            return ToActionResult(await _bolmeService.GetAllAsync(CurrentUserId, muessiseId));
+            return Ok(await _bolmeService.GetAllAsync(CurrentUserId, muessiseId));
         }
 
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] CreateBolmeDto dto)
         {
-            return ToActionResult(await _bolmeService.CreateAsync(dto, CurrentUserId));
+            return Ok(await _bolmeService.CreateAsync(dto, CurrentUserId));
         }
 
         [HttpPut("{id}")]
         public async Task<IActionResult> Update(Guid id, [FromBody] UpdateBolmeDto dto)
         {
-            return ToActionResult(await _bolmeService.UpdateAsync(id, dto, CurrentUserId));
+            return Ok(await _bolmeService.UpdateAsync(id, dto, CurrentUserId));
         }
 
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(Guid id)
         {
-            var result = await _bolmeService.DeleteAsync(id, CurrentUserId);
-            return result.Status == ServiceResultStatus.Success
-                ? NoContent()
-                : ToActionResult(result);
+            await _bolmeService.DeleteAsync(id, CurrentUserId);
+            return NoContent();
         }
 
-        private IActionResult ToActionResult<T>(ServiceResult<T> result) =>
-            result.Status switch
-            {
-                ServiceResultStatus.Success => Ok(result.Value),
-                ServiceResultStatus.Unauthorized => Unauthorized(),
-                ServiceResultStatus.Forbidden => Forbid(),
-                ServiceResultStatus.NotFound => NotFound(),
-                ServiceResultStatus.BadRequest when result.Message is not null =>
-                    BadRequest(result.Message),
-                ServiceResultStatus.BadRequest => BadRequest(result.Errors),
-                _ => throw new InvalidOperationException("Naməlum bölmə əməliyyatı nəticəsi.")
-            };
     }
 }

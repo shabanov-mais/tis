@@ -33,26 +33,15 @@ namespace TaskApi.Controllers
         [HttpPut("{id}")]
         public async Task<IActionResult> Update(Guid id, [FromBody] SaveNoteDto dto)
         {
-            var result = await _noteService.UpdateAsync(id, dto, CurrentLogin);
-            return ToActionResult(result);
+            return Ok(await _noteService.UpdateAsync(id, dto, CurrentLogin));
         }
 
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(Guid id)
         {
-            var result = await _noteService.DeleteAsync(id, CurrentLogin);
-            return result.Status == ServiceResultStatus.Success
-                ? NoContent()
-                : ToActionResult(result);
+            await _noteService.DeleteAsync(id, CurrentLogin);
+            return NoContent();
         }
 
-        private IActionResult ToActionResult<T>(ServiceResult<T> result) =>
-            result.Status switch
-            {
-                ServiceResultStatus.Success => Ok(result.Value),
-                ServiceResultStatus.NotFound => NotFound(),
-                ServiceResultStatus.Forbidden => Forbid(),
-                _ => throw new InvalidOperationException("Naməlum qeyd əməliyyatı nəticəsi.")
-            };
     }
 }

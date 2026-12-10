@@ -6,6 +6,7 @@ using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using System.Threading.RateLimiting;
 using TaskApi.Data;
+using TaskApi.Services.Exceptions;
 using TaskApi.Services.Implementations;
 using TaskApi.Services.Interfaces;
 
@@ -124,14 +125,22 @@ namespace TaskApi
             builder.Services.AddScoped<IActivityLogService, ActivityLogService>();
             builder.Services.AddScoped<INoteService, NoteService>();
 
+            var allowedOrigins = builder.Environment.IsDevelopment()
+                ? new[] { "http://localhost:5173", "http://127.0.0.1:5173" }
+                : (builder.Configuration["Cors:AllowedOrigins"] ?? string.Empty)
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+            if (allowedOrigins.Length == 0)
+                throw new InvalidOperationException(
+                    "Production üçün Cors:AllowedOrigins dəyərində frontend origin-i təyin edin.");
+
             builder.Services.AddCors(options =>
             {
                 options.AddPolicy("AllowFrontend", policy =>
                 {
-                    policy.SetIsOriginAllowed(_ => true)
+                    policy.WithOrigins(allowedOrigins)
                           .AllowAnyMethod()
-                          .AllowAnyHeader()
-                          .AllowCredentials();
+                          .AllowAnyHeader();
                 });
             });
 
@@ -146,6 +155,30 @@ namespace TaskApi
                 var userManager = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
 
                 await db.Database.EnsureCreatedAsync();
+                await db.Database.ExecuteSqlRawAsync(@"
+                    CREATE TABLE IF NOT EXISTS UserRanks (
+                        Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                        Name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                        IsMilitary INTEGER NOT NULL,
+                        HierarchyOrder INTEGER NULL
+                    );");
+                var defaultRanks = new (string Name, bool IsMilitary, int? Order)[]
+                {
+                    ("Əsgər", true, 0), ("Baş əsgər", true, 1),
+                    ("Kiçik çavuş", true, 2), ("Çavuş", true, 3),
+                    ("Baş çavuş", true, 4), ("Kiçik gizir", true, 5),
+                    ("Gizir", true, 6), ("Baş gizir", true, 7),
+                    ("Kiçik leytenant", true, 8), ("Leytenant", true, 9),
+                    ("Baş leytenant", true, 10), ("Kapitan", true, 11),
+                    ("Mayor", true, 12), ("Polkovnik-leytenant", true, 13),
+                    ("Polkovnik", true, 14), ("General-mayor", true, 15),
+                    ("General-leytenant", true, 16), ("General-polkovnik", true, 17),
+                    ("Ordu generalı", true, 18), ("Mülki", false, null)
+                };
+                foreach (var rank in defaultRanks)
+                    await db.Database.ExecuteSqlInterpolatedAsync($@"
+                        INSERT OR IGNORE INTO UserRanks (Name, IsMilitary, HierarchyOrder)
+                        VALUES ({rank.Name}, {rank.IsMilitary}, {rank.Order});");
                 // MSSQL-ə keçiddə EnsureCreatedAsync() əvəzinə Migration istifadə et:
                 //   1) Terminaldə: dotnet ef migrations add InitialCreate
                 //   2) Terminaldə: dotnet ef database update
@@ -230,6 +263,7 @@ namespace TaskApi
                 }
                 catch { }
                 try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE TaskAssignments ADD COLUMN DelegatedById TEXT NULL;"); } catch { }
+                try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE TaskAssignments ADD COLUMN StatusChangedAt TEXT NULL;"); } catch { }
 
                 // SQLite üçün məlumatın qəbul edilməsi sütunları
                 try
@@ -255,12 +289,33 @@ namespace TaskApi
 
                 // SQLite üçün TaskItem — CreatorHasNewMessage sütunu
                 try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE Tasks ADD COLUMN CreatorHasNewMessage INTEGER NOT NULL DEFAULT 0;"); } catch { }
+                try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE Tasks ADD COLUMN CompletionApprovalStatus INTEGER NOT NULL DEFAULT 0;"); } catch { }
+                try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE Tasks ADD COLUMN CompletionSubmittedById TEXT NULL;"); } catch { }
+                try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE Tasks ADD COLUMN CompletionSubmittedAt TEXT NULL;"); } catch { }
+                try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE Tasks ADD COLUMN CompletionReviewedById TEXT NULL;"); } catch { }
+                try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE Tasks ADD COLUMN CompletionReviewedAt TEXT NULL;"); } catch { }
+                await db.Database.ExecuteSqlRawAsync(
+                    "UPDATE Tasks SET CompletionApprovalStatus = 3 WHERE IsCompleted = 1 AND CompletionApprovalStatus = 0;");
 
                 // SQLite üçün TaskComments — mesaj fayl qoşmaları
                 try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE TaskComments ADD COLUMN FileName TEXT;"); } catch { }
                 try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE TaskComments ADD COLUMN FileSize INTEGER NOT NULL DEFAULT 0;"); } catch { }
                 try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE TaskComments ADD COLUMN ContentType TEXT;"); } catch { }
                 try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE TaskComments ADD COLUMN Base64Data TEXT;"); } catch { }
+                try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE TaskComments ADD COLUMN ReplyToCommentId TEXT NULL;"); } catch { }
+                try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE TaskComments ADD COLUMN ReplyToAuthorName TEXT;"); } catch { }
+                try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE TaskComments ADD COLUMN ReplyToText TEXT;"); } catch { }
+                try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE TaskComments ADD COLUMN IsDeleted INTEGER NOT NULL DEFAULT 0;"); } catch { }
+                try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE TaskComments ADD COLUMN DeletedAt TEXT NULL;"); } catch { }
+                await db.Database.ExecuteSqlRawAsync(@"
+                    CREATE TABLE IF NOT EXISTS TaskCommentReads (
+                        CommentId TEXT NOT NULL,
+                        UserId TEXT NOT NULL,
+                        ReadAt TEXT NOT NULL,
+                        PRIMARY KEY (CommentId, UserId),
+                        FOREIGN KEY (CommentId) REFERENCES TaskComments(Id) ON DELETE CASCADE,
+                        FOREIGN KEY (UserId) REFERENCES AspNetUsers(Id) ON DELETE NO ACTION
+                    );");
 
                 // SQLite üçün SubTasks — ayrıca icraçı
                 try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE SubTasks ADD COLUMN AssigneeId TEXT NULL;"); } catch { }
@@ -371,13 +426,25 @@ namespace TaskApi
                 var ex = ctx.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
                 ctx.Response.StatusCode = ex switch
                 {
+                    ServiceException serviceException => serviceException.Kind switch
+                    {
+                        ServiceErrorKind.Unauthorized => 401,
+                        ServiceErrorKind.Forbidden => 403,
+                        ServiceErrorKind.NotFound => 404,
+                        ServiceErrorKind.BadRequest => 400,
+                        ServiceErrorKind.LockedOut => 423,
+                        _ => 500
+                    },
                     KeyNotFoundException => 404,
                     UnauthorizedAccessException => 403,
                     ArgumentException => 400,
                     _ => 500
                 };
                 ctx.Response.ContentType = "application/json";
-                await ctx.Response.WriteAsJsonAsync(new { message = ex?.Message ?? "Xəta baş verdi" });
+                if (ex is ServiceException { Errors: not null } serviceError)
+                    await ctx.Response.WriteAsJsonAsync(new { errors = serviceError.Errors });
+                else
+                    await ctx.Response.WriteAsJsonAsync(new { message = ex?.Message ?? "Xəta baş verdi" });
             }));
 
             if (!app.Environment.IsDevelopment())

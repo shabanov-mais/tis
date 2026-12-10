@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using TaskApi.Data;
 using TaskApi.Services;
+using TaskApi.Services.Exceptions;
 using TaskApi.Services.Interfaces;
 
 namespace TaskApi.Services.Implementations;
@@ -17,13 +18,13 @@ public class BolmeService : IBolmeService
         _userManager = userManager;
     }
 
-    public async Task<ServiceResult<List<BolmeDto>>> GetAllAsync(
+    public async Task<List<BolmeDto>> GetAllAsync(
         Guid callerId,
         Guid? muessiseId)
     {
         var user = await GetUserAsync(callerId);
         if (user is null)
-            return new(ServiceResultStatus.Unauthorized);
+            throw new ServiceException(ServiceErrorKind.Unauthorized);
 
         IQueryable<Bolme> query = _context.Bolmeler
             .Include(b => b.Muessise)
@@ -44,9 +45,7 @@ public class BolmeService : IBolmeService
         }
 
         var bolmeler = await query.ToListAsync();
-        return new(
-            ServiceResultStatus.Success,
-            bolmeler.Select(b => new BolmeDto
+        return bolmeler.Select(b => new BolmeDto
             {
                 Id = b.Id,
                 Ad = b.Ad,
@@ -54,23 +53,23 @@ public class BolmeService : IBolmeService
                 MuessiseAd = b.Muessise?.Ad,
                 AdminUsername = b.AdminUsername,
                 UserCount = b.Users.Count
-            }).ToList());
+            }).ToList();
     }
 
-    public async Task<ServiceResult<BolmeDto>> CreateAsync(
+    public async Task<BolmeDto> CreateAsync(
         CreateBolmeDto dto,
         Guid callerId)
     {
         if (!await CanManageMuessiseAsync(callerId, dto.MuessiseId))
-            return new(ServiceResultStatus.Forbidden);
+            throw new ServiceException(ServiceErrorKind.Forbidden);
 
         var muessise = await _context.Muessiseler.FindAsync(dto.MuessiseId);
         if (muessise is null)
-            return new(ServiceResultStatus.BadRequest, Message: "Müəssisə tapılmadı.");
+            throw new ServiceException(ServiceErrorKind.BadRequest, message: "Müəssisə tapılmadı.");
 
         if (!string.IsNullOrWhiteSpace(dto.AdminUsername) &&
             await _userManager.FindByNameAsync(dto.AdminUsername) is not null)
-            return new(ServiceResultStatus.BadRequest, Message: "Bu login artıq istifadə olunub.");
+            throw new ServiceException(ServiceErrorKind.BadRequest, message: "Bu login artıq istifadə olunub.");
 
         var bolme = new Bolme
         {
@@ -100,15 +99,11 @@ public class BolmeService : IBolmeService
             {
                 _context.Bolmeler.Remove(bolme);
                 await _context.SaveChangesAsync();
-                return new(
-                    ServiceResultStatus.BadRequest,
-                    Errors: result.Errors.Select(e => e.Description).ToList());
+                throw new ServiceException(ServiceErrorKind.BadRequest, errors: result.Errors.Select(IdentityErrorLocalizer.Localize).ToList());
             }
         }
 
-        return new(
-            ServiceResultStatus.Success,
-            new BolmeDto
+        return new BolmeDto
             {
                 Id = bolme.Id,
                 Ad = bolme.Ad,
@@ -116,53 +111,51 @@ public class BolmeService : IBolmeService
                 MuessiseAd = muessise.Ad,
                 AdminUsername = bolme.AdminUsername,
                 UserCount = 0
-            });
+            };
     }
 
-    public async Task<ServiceResult<BolmeDto>> UpdateAsync(
+    public async Task<BolmeDto> UpdateAsync(
         Guid id,
         UpdateBolmeDto dto,
         Guid callerId)
     {
         var bolme = await _context.Bolmeler.FindAsync(id);
         if (bolme is null)
-            return new(ServiceResultStatus.NotFound);
+            throw new ServiceException(ServiceErrorKind.NotFound);
 
         if (!await CanManageMuessiseAsync(callerId, bolme.MuessiseId))
-            return new(ServiceResultStatus.Forbidden);
+            throw new ServiceException(ServiceErrorKind.Forbidden);
 
         if (!string.IsNullOrWhiteSpace(dto.Ad))
             bolme.Ad = dto.Ad.Trim();
 
         await _context.SaveChangesAsync();
-        return new(
-            ServiceResultStatus.Success,
-            new BolmeDto
+        return new BolmeDto
             {
                 Id = bolme.Id,
                 Ad = bolme.Ad,
                 MuessiseId = bolme.MuessiseId,
                 AdminUsername = bolme.AdminUsername
-            });
+            };
     }
 
-    public async Task<ServiceResult<bool>> DeleteAsync(Guid id, Guid callerId)
+    public async Task DeleteAsync(Guid id, Guid callerId)
     {
         var bolme = await _context.Bolmeler
             .Include(b => b.Users)
             .FirstOrDefaultAsync(b => b.Id == id);
         if (bolme is null)
-            return new(ServiceResultStatus.NotFound);
+            throw new ServiceException(ServiceErrorKind.NotFound);
 
         if (!await CanManageMuessiseAsync(callerId, bolme.MuessiseId))
-            return new(ServiceResultStatus.Forbidden);
+            throw new ServiceException(ServiceErrorKind.Forbidden);
 
         foreach (var user in bolme.Users.ToList())
             await _userManager.DeleteAsync(user);
 
         _context.Bolmeler.Remove(bolme);
         await _context.SaveChangesAsync();
-        return new(ServiceResultStatus.Success, true);
+        return;
     }
 
     private Task<AppUser?> GetUserAsync(Guid userId) =>

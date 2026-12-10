@@ -7,6 +7,8 @@ public class AddCommentDto
     [Required]
     public string Text { get; set; } = string.Empty;
 
+    public Guid? ReplyToCommentId { get; set; }
+
     [MaxLength(255)]
     public string? FileName { get; set; }
 

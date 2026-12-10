@@ -18,6 +18,9 @@ public class RegisterDto
     public string Role { get; set; } = UserRoleValues.ToStoredValue(UserRole.Employee);
     public Guid? MuessiseId { get; set; }
     public Guid? BolmeId { get; set; }
+    public string? AtaAdi { get; set; }
+    public string? Rutbe { get; set; }
+    public string? Vezife { get; set; }
 }
 
 public class LoginDto

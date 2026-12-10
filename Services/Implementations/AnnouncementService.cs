@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using TaskApi.Data;
 using TaskApi.Services;
+using TaskApi.Services.Exceptions;
 using TaskApi.Services.Interfaces;
 
 namespace TaskApi.Services.Implementations;
@@ -17,13 +18,13 @@ public class AnnouncementService : IAnnouncementService
         _userManager = userManager;
     }
 
-    public async Task<ServiceResult<List<AnnouncementDto>>> GetMineAsync(
+    public async Task<List<AnnouncementDto>> GetMineAsync(
         Guid userId,
         string userLogin)
     {
         var current = await GetUserAsync(userId);
         if (current is null)
-            return new(ServiceResultStatus.Unauthorized);
+            throw new ServiceException(ServiceErrorKind.Unauthorized);
 
         var announcements = await _context.Announcements
             .Include(a => a.Reads)
@@ -36,19 +37,17 @@ public class AnnouncementService : IAnnouncementService
             (a.IsForAll && (a.Creator?.MuessiseId == null ||
                             a.Creator?.MuessiseId == current.MuessiseId)));
 
-        return new(
-            ServiceResultStatus.Success,
-            mine.Select(MapToDto).ToList());
+        return mine.Select(MapToDto).ToList();
     }
 
-    public async Task<ServiceResult<List<AnnouncementDto>>> GetAllAsync(Guid userId)
+    public async Task<List<AnnouncementDto>> GetAllAsync(Guid userId)
     {
         var current = await GetUserAsync(userId);
         if (current is null)
-            return new(ServiceResultStatus.Unauthorized);
+            throw new ServiceException(ServiceErrorKind.Unauthorized);
         if (!UserRoleValues.TryParse(current.Role, out var currentRole) ||
             !UserRoleValues.CanManageUsers(currentRole))
-            return new(ServiceResultStatus.Forbidden);
+            throw new ServiceException(ServiceErrorKind.Forbidden);
 
         var announcements = await _context.Announcements
             .Include(a => a.Reads)
@@ -63,21 +62,19 @@ public class AnnouncementService : IAnnouncementService
                 .ToList();
         }
 
-        return new(
-            ServiceResultStatus.Success,
-            announcements.Select(MapToDto).ToList());
+        return announcements.Select(MapToDto).ToList();
     }
 
-    public async Task<ServiceResult<AnnouncementDto>> CreateAsync(
+    public async Task<AnnouncementDto> CreateAsync(
         CreateAnnouncementDto dto,
         Guid userId)
     {
         var current = await GetUserAsync(userId);
         if (current is null)
-            return new(ServiceResultStatus.Unauthorized);
+            throw new ServiceException(ServiceErrorKind.Unauthorized);
         if (!UserRoleValues.TryParse(current.Role, out var currentRole) ||
             !UserRoleValues.CanManageUsers(currentRole))
-            return new(ServiceResultStatus.Forbidden);
+            throw new ServiceException(ServiceErrorKind.Forbidden);
 
         var announcement = new Announcement
         {
@@ -128,18 +125,16 @@ public class AnnouncementService : IAnnouncementService
             announcement.Id);
         await _context.SaveChangesAsync();
 
-        return new(
-            ServiceResultStatus.Success,
-            MapToDto(announcement));
+        return MapToDto(announcement);
     }
 
-    public async Task<ServiceResult<bool>> MarkReadAsync(Guid id, string userLogin)
+    public async Task MarkReadAsync(Guid id, string userLogin)
     {
         var announcement = await _context.Announcements
             .Include(a => a.Reads)
             .FirstOrDefaultAsync(a => a.Id == id);
         if (announcement is null)
-            return new(ServiceResultStatus.NotFound);
+            throw new ServiceException(ServiceErrorKind.NotFound);
 
         if (!announcement.Reads.Any(r => r.UserLogin == userLogin))
         {
@@ -151,31 +146,31 @@ public class AnnouncementService : IAnnouncementService
             await _context.SaveChangesAsync();
         }
 
-        return new(ServiceResultStatus.Success, true);
+        return;
     }
 
-    public async Task<ServiceResult<bool>> DeleteAsync(Guid id, Guid userId)
+    public async Task DeleteAsync(Guid id, Guid userId)
     {
         var current = await GetUserAsync(userId);
         if (current is null)
-            return new(ServiceResultStatus.Unauthorized);
+            throw new ServiceException(ServiceErrorKind.Unauthorized);
         if (!UserRoleValues.TryParse(current.Role, out var currentRole) ||
             !UserRoleValues.CanManageUsers(currentRole))
-            return new(ServiceResultStatus.Forbidden);
+            throw new ServiceException(ServiceErrorKind.Forbidden);
 
         var announcement = await _context.Announcements
             .Include(a => a.Creator)
             .FirstOrDefaultAsync(a => a.Id == id);
         if (announcement is null)
-            return new(ServiceResultStatus.NotFound);
+            throw new ServiceException(ServiceErrorKind.NotFound);
 
         if (currentRole != UserRole.SuperAdmin &&
             announcement.Creator?.MuessiseId != current.MuessiseId)
-            return new(ServiceResultStatus.Forbidden);
+            throw new ServiceException(ServiceErrorKind.Forbidden);
 
         _context.Announcements.Remove(announcement);
         await _context.SaveChangesAsync();
-        return new(ServiceResultStatus.Success, true);
+        return;
     }
 
     private Task<AppUser?> GetUserAsync(Guid userId) =>

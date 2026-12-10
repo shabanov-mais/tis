@@ -15,4 +15,5 @@
     public DateTime? MelumatQebulTarixi { get; set; }
     public bool IsSeen { get; set; } = false;
     public DateTime AssignedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? StatusChangedAt { get; set; }
 }

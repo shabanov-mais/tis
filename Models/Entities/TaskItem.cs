@@ -9,6 +9,12 @@
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public bool IsCompleted { get; set; }
     public DateTime? CompletedAt { get; set; }
+    public TaskCompletionApprovalStatus CompletionApprovalStatus { get; set; } =
+        TaskCompletionApprovalStatus.NotSubmitted;
+    public Guid? CompletionSubmittedById { get; set; }
+    public DateTime? CompletionSubmittedAt { get; set; }
+    public Guid? CompletionReviewedById { get; set; }
+    public DateTime? CompletionReviewedAt { get; set; }
     public bool CreatorHasNewMessage { get; set; } = false;
 
     public Guid CreatorId { get; set; }

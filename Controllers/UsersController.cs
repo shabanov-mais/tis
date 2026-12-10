@@ -21,43 +21,27 @@ namespace TaskApi.Controllers
         [HttpGet]
         public async Task<IActionResult> GetAll([FromQuery] Guid? muessiseId, [FromQuery] Guid? bolmeId)
         {
-            var result = await _userService.GetAllAsync(CurrentUserId, muessiseId, bolmeId);
-            return ToActionResult(result);
+            return Ok(await _userService.GetAllAsync(CurrentUserId, muessiseId, bolmeId));
         }
 
         [HttpGet("{id}")]
         public async Task<IActionResult> GetById(Guid id)
         {
-            return ToActionResult(await _userService.GetByIdAsync(id));
+            return Ok(await _userService.GetByIdAsync(id));
         }
 
         [HttpPut("{id}")]
         public async Task<IActionResult> Update(Guid id, [FromBody] UpdateUserDto dto)
         {
-            var result = await _userService.UpdateAsync(id, dto, CurrentUserId);
-            return ToActionResult(result);
+            return Ok(await _userService.UpdateAsync(id, dto, CurrentUserId));
         }
 
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(Guid id)
         {
-            var result = await _userService.DeleteAsync(id, CurrentUserId);
-            return result.Status == ServiceResultStatus.Success
-                ? NoContent()
-                : ToActionResult(result);
+            await _userService.DeleteAsync(id, CurrentUserId);
+            return NoContent();
         }
 
-        private IActionResult ToActionResult<T>(ServiceResult<T> result) =>
-            result.Status switch
-            {
-                ServiceResultStatus.Success => Ok(result.Value),
-                ServiceResultStatus.Unauthorized => Unauthorized(),
-                ServiceResultStatus.Forbidden => Forbid(),
-                ServiceResultStatus.NotFound => NotFound(),
-                ServiceResultStatus.BadRequest when result.Message is not null =>
-                    BadRequest(result.Message),
-                ServiceResultStatus.BadRequest => BadRequest(result.Errors),
-                _ => throw new InvalidOperationException("Naməlum istifadəçi əməliyyatı nəticəsi.")
-            };
     }
 }

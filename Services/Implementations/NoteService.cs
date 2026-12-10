@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using TaskApi.Data;
 using TaskApi.Services;
+using TaskApi.Services.Exceptions;
 using TaskApi.Services.Interfaces;
 
 namespace TaskApi.Services.Implementations;
@@ -38,16 +39,16 @@ public class NoteService : INoteService
         return MapDto(note);
     }
 
-    public async Task<ServiceResult<NoteDto>> UpdateAsync(
+    public async Task<NoteDto> UpdateAsync(
         Guid id,
         SaveNoteDto dto,
         string userLogin)
     {
         var note = await _context.Notes.FindAsync(id);
         if (note is null)
-            return new(ServiceResultStatus.NotFound);
+            throw new ServiceException(ServiceErrorKind.NotFound);
         if (note.UserLogin != userLogin)
-            return new(ServiceResultStatus.Forbidden);
+            throw new ServiceException(ServiceErrorKind.Forbidden);
 
         note.Metn = dto.Metn;
         note.Notlar = dto.Notlar;
@@ -58,20 +59,20 @@ public class NoteService : INoteService
         note.Saat = dto.Saat;
 
         await _context.SaveChangesAsync();
-        return new(ServiceResultStatus.Success, MapDto(note));
+        return MapDto(note);
     }
 
-    public async Task<ServiceResult<bool>> DeleteAsync(Guid id, string userLogin)
+    public async Task DeleteAsync(Guid id, string userLogin)
     {
         var note = await _context.Notes.FindAsync(id);
         if (note is null)
-            return new(ServiceResultStatus.NotFound);
+            throw new ServiceException(ServiceErrorKind.NotFound);
         if (note.UserLogin != userLogin)
-            return new(ServiceResultStatus.Forbidden);
+            throw new ServiceException(ServiceErrorKind.Forbidden);
 
         _context.Notes.Remove(note);
         await _context.SaveChangesAsync();
-        return new(ServiceResultStatus.Success, true);
+        return;
     }
 
     private static NoteDto MapDto(Note note) => new()

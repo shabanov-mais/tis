@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Collections.Concurrent;
 using TaskApi.Data;
 using TaskApi.Services;
+using TaskApi.Services.Exceptions;
 using TaskApi.Services.Interfaces;
 
 namespace TaskApi.Services.Implementations;
@@ -31,7 +32,7 @@ public class ChatService : IChatService
         return messages.Select(MapDto).ToList();
     }
 
-    public async Task<ServiceResult<ChatMessageDto>> SendAsync(
+    public async Task<ChatMessageDto> SendAsync(
         SendChatMessageDto dto,
         string login)
     {
@@ -47,9 +48,9 @@ public class ChatService : IChatService
                  (m.SenderLogin == dto.ReceiverLogin && m.ReceiverLogin == login)));
             if (repliedMessage is null)
             {
-                return new(
-                    ServiceResultStatus.BadRequest,
-                    Message: "Cavab verilən mesaj bu söhbətdə tapılmadı.");
+                throw new ServiceException(
+                    ServiceErrorKind.BadRequest,
+                    message: "Cavab verilən mesaj bu söhbətdə tapılmadı.");
             }
         }
 
@@ -82,7 +83,7 @@ public class ChatService : IChatService
         }
 
         await _context.SaveChangesAsync();
-        return new(ServiceResultStatus.Success, MapDto(message));
+        return MapDto(message);
     }
 
     public async Task MarkReadAsync(string login, string from)
@@ -95,34 +96,34 @@ public class ChatService : IChatService
         await _context.SaveChangesAsync();
     }
 
-    public async Task<ServiceResult<bool>> DeleteAsync(Guid id, string login)
+    public async Task DeleteAsync(Guid id, string login)
     {
         var message = await _context.ChatMessages.FindAsync(id);
         if (message is null)
-            return new(ServiceResultStatus.NotFound);
+            throw new ServiceException(ServiceErrorKind.NotFound);
         if (message.SenderLogin != login)
-            return new(ServiceResultStatus.Forbidden);
+            throw new ServiceException(ServiceErrorKind.Forbidden);
 
         message.IsDeleted = true;
         await _context.SaveChangesAsync();
-        return new(ServiceResultStatus.Success, true);
+        return;
     }
 
-    public async Task<ServiceResult<bool>> EditAsync(
+    public async Task EditAsync(
         Guid id,
         EditChatMessageDto dto,
         string login)
     {
         var message = await _context.ChatMessages.FindAsync(id);
         if (message is null)
-            return new(ServiceResultStatus.NotFound);
+            throw new ServiceException(ServiceErrorKind.NotFound);
         if (message.SenderLogin != login)
-            return new(ServiceResultStatus.Forbidden);
+            throw new ServiceException(ServiceErrorKind.Forbidden);
 
         message.Text = dto.Text;
         message.IsEdited = true;
         await _context.SaveChangesAsync();
-        return new(ServiceResultStatus.Success, true);
+        return;
     }
 
     public Task<int> GetUnreadCountAsync(string login, string? from)
