@@ -16,7 +16,7 @@ public class NoteService : INoteService
     {
         var notes = await _context.Notes
             .Where(n => n.UserLogin == userLogin)
-            .OrderByDescending(n => n.YaranmaTarixi)
+            .OrderByDescending(n => n.CreatedAt)
             .ToListAsync();
         return notes.Select(MapDto).ToList();
     }
@@ -26,13 +26,13 @@ public class NoteService : INoteService
         var note = new Note
         {
             UserLogin = userLogin,
-            Metn = dto.Metn,
-            Notlar = dto.Notlar,
-            Tamamlanib = dto.Tamamlanib,
-            TarixAktiv = dto.TarixAktiv,
-            SaatAktiv = dto.SaatAktiv,
-            Tarix = dto.Tarix,
-            Saat = dto.Saat
+            Text = dto.Text,
+            Details = dto.Details,
+            IsCompleted = dto.IsCompleted,
+            IsDateEnabled = dto.IsDateEnabled,
+            IsTimeEnabled = dto.IsTimeEnabled,
+            Date = dto.Date,
+            Time = dto.Time
         };
         _context.Notes.Add(note);
         await _context.SaveChangesAsync();
@@ -50,13 +50,13 @@ public class NoteService : INoteService
         if (note.UserLogin != userLogin)
             throw new ServiceException(ServiceErrorKind.Forbidden);
 
-        note.Metn = dto.Metn;
-        note.Notlar = dto.Notlar;
-        note.Tamamlanib = dto.Tamamlanib;
-        note.TarixAktiv = dto.TarixAktiv;
-        note.SaatAktiv = dto.SaatAktiv;
-        note.Tarix = dto.Tarix;
-        note.Saat = dto.Saat;
+        note.Text = dto.Text;
+        note.Details = dto.Details;
+        note.IsCompleted = dto.IsCompleted;
+        note.IsDateEnabled = dto.IsDateEnabled;
+        note.IsTimeEnabled = dto.IsTimeEnabled;
+        note.Date = dto.Date;
+        note.Time = dto.Time;
 
         await _context.SaveChangesAsync();
         return MapDto(note);
@@ -78,13 +78,13 @@ public class NoteService : INoteService
     private static NoteDto MapDto(Note note) => new()
     {
         Id = note.Id,
-        Metn = note.Metn,
-        Notlar = note.Notlar,
-        Tamamlanib = note.Tamamlanib,
-        YaranmaTarixi = note.YaranmaTarixi.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
-        TarixAktiv = note.TarixAktiv,
-        SaatAktiv = note.SaatAktiv,
-        Tarix = note.Tarix,
-        Saat = note.Saat
+        Text = note.Text,
+        Details = note.Details,
+        IsCompleted = note.IsCompleted,
+        CreatedAt = note.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
+        IsDateEnabled = note.IsDateEnabled,
+        IsTimeEnabled = note.IsTimeEnabled,
+        Date = note.Date,
+        Time = note.Time
     };
 }

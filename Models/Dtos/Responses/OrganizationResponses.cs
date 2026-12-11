@@ -1,22 +1,40 @@
+using System.Text.Json.Serialization;
+
 namespace TaskApi.Models.Dtos.Responses;
 
-public class MuessiseDto
+public class InstitutionDto
 {
     public Guid Id { get; set; }
-    public string Ad { get; set; } = string.Empty;
+
+    [JsonPropertyName("ad")]
+    public string Name { get; set; } = string.Empty;
+
     public string AdminUsername { get; set; } = string.Empty;
-    public DateTime YaranmaTarixi { get; set; }
+
+    [JsonPropertyName("yaranmaTarixi")]
+    public DateTime CreatedAt { get; set; }
+
     public int UserCount { get; set; }
-    public int BolmeCount { get; set; }
+
+    [JsonPropertyName("bolmeCount")]
+    public int DepartmentCount { get; set; }
+
     public string? Logo { get; set; }
 }
 
-public class BolmeDto
+public class DepartmentDto
 {
     public Guid Id { get; set; }
-    public string Ad { get; set; } = string.Empty;
-    public Guid MuessiseId { get; set; }
-    public string? MuessiseAd { get; set; }
+
+    [JsonPropertyName("ad")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("muessiseId")]
+    public Guid InstitutionId { get; set; }
+
+    [JsonPropertyName("muessiseAd")]
+    public string? InstitutionName { get; set; }
+
     public string? AdminUsername { get; set; }
     public int UserCount { get; set; }
 }

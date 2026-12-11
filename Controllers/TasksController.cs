@@ -68,9 +68,9 @@ public class TasksController : ControllerBase
     }
 
     [HttpPatch("{id}/melumat-qebul")]
-    public async Task<IActionResult> AcceptMelumat(Guid id)
+    public async Task<IActionResult> AcknowledgeInfo(Guid id)
     {
-        await _taskService.AcceptMelumatAsync(id, CurrentUserId);
+        await _taskService.AcknowledgeInfoAsync(id, CurrentUserId);
         return NoContent();
     }
 

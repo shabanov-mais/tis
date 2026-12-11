@@ -72,22 +72,22 @@ public class AuthService : IAuthService
         if (!allowedRoles.Contains(requestedRole.Value))
             throw new ServiceException(ServiceErrorKind.Forbidden);
 
-        Guid? muessiseId = dto.MuessiseId;
-        Guid? bolmeId = dto.BolmeId;
+        Guid? institutionId = dto.InstitutionId;
+        Guid? departmentId = dto.DepartmentId;
         if (callerRole == UserRole.Admin)
         {
-            muessiseId = caller.MuessiseId;
+            institutionId = caller.InstitutionId;
         }
         else if (callerRole == UserRole.DepartmentAdmin)
         {
-            muessiseId = caller.MuessiseId;
-            bolmeId = caller.BolmeId;
+            institutionId = caller.InstitutionId;
+            departmentId = caller.DepartmentId;
         }
 
         if (await _userManager.FindByNameAsync(dto.Username) is not null)
             throw new ServiceException(ServiceErrorKind.BadRequest, message: "Bu login artıq istifadə olunub.");
 
-        var requestedRank = dto.Rutbe?.Trim();
+        var requestedRank = dto.Rank?.Trim();
         var rank = string.IsNullOrWhiteSpace(requestedRank)
             ? null
             : await _context.UserRanks.FirstOrDefaultAsync(r => r.Name.ToLower() == requestedRank.ToLower());
@@ -100,11 +100,11 @@ public class AuthService : IAuthService
             Department = dto.Department,
             UserName = dto.Username,
             Role = UserRoleValues.ToStoredValue(requestedRole.Value),
-            AtaAdi = dto.AtaAdi?.Trim(),
-            Rutbe = rank?.Name,
-            Vezife = dto.Vezife?.Trim(),
-            MuessiseId = muessiseId,
-            BolmeId = bolmeId
+            FatherName = dto.FatherName?.Trim(),
+            Rank = rank?.Name,
+            Position = dto.Position?.Trim(),
+            InstitutionId = institutionId,
+            DepartmentId = departmentId
         };
 
         var result = await _userManager.CreateAsync(user, dto.Password);
@@ -199,7 +199,7 @@ public class AuthService : IAuthService
     private async Task<UserDto> ToUserDtoAsync(AppUser user)
     {
         var rank = await _context.UserRanks.AsNoTracking().FirstOrDefaultAsync(r =>
-            r.Name.ToLower() == (user.Rutbe ?? string.Empty).ToLower());
+            r.Name.ToLower() == (user.Rank ?? string.Empty).ToLower());
         return new UserDto
         {
             Id = user.Id,
@@ -207,13 +207,13 @@ public class AuthService : IAuthService
             Username = user.UserName ?? string.Empty,
             Role = user.Role,
             Department = user.Department,
-            AtaAdi = user.AtaAdi,
-            Rutbe = user.Rutbe,
-            RutbeHerbidir = rank?.IsMilitary,
-            RutbeIyerarxiyaSirasi = rank?.HierarchyOrder,
-            Vezife = user.Vezife,
-            MuessiseId = user.MuessiseId,
-            BolmeId = user.BolmeId,
+            FatherName = user.FatherName,
+            Rank = user.Rank,
+            IsMilitaryRank = rank?.IsMilitary,
+            RankHierarchyOrder = rank?.HierarchyOrder,
+            Position = user.Position,
+            InstitutionId = user.InstitutionId,
+            DepartmentId = user.DepartmentId,
             LastLoginAt = user.LastLoginAt
         };
     }
@@ -226,8 +226,8 @@ public class AuthService : IAuthService
             new Claim(ClaimTypes.Name, user.UserName ?? string.Empty),
             new Claim("fullName", user.FullName),
             new Claim("role", user.Role),
-            new Claim("muessiseId", user.MuessiseId?.ToString() ?? ""),
-            new Claim("bolmeId", user.BolmeId?.ToString() ?? "")
+            new Claim("muessiseId", user.InstitutionId?.ToString() ?? ""),
+            new Claim("bolmeId", user.DepartmentId?.ToString() ?? "")
         };
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_config["Jwt:Key"]!));

@@ -1,11 +1,13 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace TaskApi.Models.Dtos.Requests;
 
-public class CreateMuessiseDto
+public class CreateInstitutionDto
 {
     [Required]
-    public string Ad { get; set; } = string.Empty;
+    [JsonPropertyName("ad")]
+    public string Name { get; set; } = string.Empty;
 
     [Required, MinLength(2)]
     public string AdminFullName { get; set; } = string.Empty;
@@ -18,26 +20,30 @@ public class CreateMuessiseDto
     public string? Logo { get; set; }
 }
 
-public class UpdateMuessiseDto
+public class UpdateInstitutionDto
 {
-    public string? Ad { get; set; }
+    [JsonPropertyName("ad")]
+    public string? Name { get; set; }
     public string? Logo { get; set; }
 }
 
-public class CreateBolmeDto
+public class CreateDepartmentDto
 {
     [Required]
-    public string Ad { get; set; } = string.Empty;
+    [JsonPropertyName("ad")]
+    public string Name { get; set; } = string.Empty;
 
     [Required]
-    public Guid MuessiseId { get; set; }
+    [JsonPropertyName("muessiseId")]
+    public Guid InstitutionId { get; set; }
 
     public string? AdminFullName { get; set; }
     public string? AdminUsername { get; set; }
     public string? AdminPassword { get; set; }
 }
 
-public class UpdateBolmeDto
+public class UpdateDepartmentDto
 {
-    public string? Ad { get; set; }
+    [JsonPropertyName("ad")]
+    public string? Name { get; set; }
 }

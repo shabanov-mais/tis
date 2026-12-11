@@ -19,9 +19,11 @@ namespace TaskApi.Controllers
             Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
         [HttpGet]
-        public async Task<IActionResult> GetAll([FromQuery] Guid? muessiseId, [FromQuery] Guid? bolmeId)
+        public async Task<IActionResult> GetAll(
+            [FromQuery(Name = "muessiseId")] Guid? institutionId,
+            [FromQuery(Name = "bolmeId")] Guid? departmentId)
         {
-            return Ok(await _userService.GetAllAsync(CurrentUserId, muessiseId, bolmeId));
+            return Ok(await _userService.GetAllAsync(CurrentUserId, institutionId, departmentId));
         }
 
         [HttpGet("{id}")]

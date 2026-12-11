@@ -17,8 +17,8 @@ namespace TaskApi.Data
         public DbSet<Announcement> Announcements => Set<Announcement>();
         public DbSet<AnnouncementRead> AnnouncementReads => Set<AnnouncementRead>();
         public DbSet<ActivityLogItem> ActivityLogs => Set<ActivityLogItem>();
-        public DbSet<Muessise> Muessiseler => Set<Muessise>();
-        public DbSet<Bolme> Bolmeler => Set<Bolme>();
+        public DbSet<Institution> Institutions => Set<Institution>();
+        public DbSet<Department> Departments => Set<Department>();
         public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
         public DbSet<Note> Notes => Set<Note>();
         public DbSet<SubTask> SubTasks => Set<SubTask>();
@@ -36,22 +36,25 @@ namespace TaskApi.Data
 
             // NoAction: Muessise silinəndə AppUser.MuessiseId-ni silməzdən əvvəl
             // kodda null etmək lazımdır (MSSQL çoxlu cascade yoluna icazə vermir)
+            builder.Entity<Institution>().ToTable("Muessiseler");
+            builder.Entity<Department>().ToTable("Bolmeler");
+
             builder.Entity<AppUser>()
-                .HasOne(u => u.Muessise)
+                .HasOne(u => u.Institution)
                 .WithMany(m => m.Users)
-                .HasForeignKey(u => u.MuessiseId)
+                .HasForeignKey(u => u.InstitutionId)
                 .OnDelete(DeleteBehavior.NoAction);
 
             builder.Entity<AppUser>()
-                .HasOne(u => u.Bolme)
+                .HasOne(u => u.DepartmentEntity)
                 .WithMany(b => b.Users)
-                .HasForeignKey(u => u.BolmeId)
+                .HasForeignKey(u => u.DepartmentId)
                 .OnDelete(DeleteBehavior.SetNull);
 
-            builder.Entity<Bolme>()
-                .HasOne(b => b.Muessise)
-                .WithMany(m => m.Bolmeler)
-                .HasForeignKey(b => b.MuessiseId)
+            builder.Entity<Department>()
+                .HasOne(b => b.Institution)
+                .WithMany(m => m.Departments)
+                .HasForeignKey(b => b.InstitutionId)
                 .OnDelete(DeleteBehavior.Cascade);
 
             builder.Entity<TaskItem>()

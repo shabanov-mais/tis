@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace TaskApi.Models.Dtos.Responses;
 
 public class TaskResponseDto
@@ -60,10 +62,17 @@ public class AssigneeDto
     public string? Rank { get; set; }
     public Guid? DelegatedById { get; set; }
     public string Status { get; set; } = string.Empty;
-    public bool IsNezaretci { get; set; }
-    public bool IsMelumat { get; set; }
-    public bool MelumatQebul { get; set; }
-    public DateTime? MelumatQebulTarixi { get; set; }
+    [JsonPropertyName("isNezaretci")]
+    public bool IsObserver { get; set; }
+
+    [JsonPropertyName("isMelumat")]
+    public bool IsInformational { get; set; }
+
+    [JsonPropertyName("melumatQebul")]
+    public bool IsInfoAcknowledged { get; set; }
+
+    [JsonPropertyName("melumatQebulTarixi")]
+    public DateTime? InfoAcknowledgedAt { get; set; }
 }
 
 public class CommentDto

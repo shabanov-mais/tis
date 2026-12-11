@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace TaskApi.Models.Dtos.Responses;
 
 public class UserDto
@@ -7,12 +9,27 @@ public class UserDto
     public string Username { get; set; } = string.Empty;
     public string Role { get; set; } = string.Empty;
     public string? Department { get; set; }
-    public string? AtaAdi { get; set; }
-    public string? Rutbe { get; set; }
-    public bool? RutbeHerbidir { get; set; }
-    public int? RutbeIyerarxiyaSirasi { get; set; }
-    public string? Vezife { get; set; }
-    public Guid? MuessiseId { get; set; }
-    public Guid? BolmeId { get; set; }
+
+    [JsonPropertyName("ataAdi")]
+    public string? FatherName { get; set; }
+
+    [JsonPropertyName("rutbe")]
+    public string? Rank { get; set; }
+
+    [JsonPropertyName("rutbeHerbidir")]
+    public bool? IsMilitaryRank { get; set; }
+
+    [JsonPropertyName("rutbeIyerarxiyaSirasi")]
+    public int? RankHierarchyOrder { get; set; }
+
+    [JsonPropertyName("vezife")]
+    public string? Position { get; set; }
+
+    [JsonPropertyName("muessiseId")]
+    public Guid? InstitutionId { get; set; }
+
+    [JsonPropertyName("bolmeId")]
+    public Guid? DepartmentId { get; set; }
+
     public DateTime? LastLoginAt { get; set; }
 }

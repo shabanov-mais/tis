@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace TaskApi.Models.Dtos.Requests;
 
@@ -38,8 +39,12 @@ public class UpdateTaskDto
 public class AssigneeUpdateDto
 {
     public Guid Id { get; set; }
-    public bool IsNezaretci { get; set; }
-    public bool IsMelumat { get; set; }
+
+    [JsonPropertyName("isNezaretci")]
+    public bool IsObserver { get; set; }
+
+    [JsonPropertyName("isMelumat")]
+    public bool IsInformational { get; set; }
 }
 
 public class DelegateTaskDto

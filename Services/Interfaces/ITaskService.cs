@@ -12,14 +12,14 @@ public interface ITaskService
     Task<TaskResponseDto> UpdateTaskAsync(Guid taskId, UpdateTaskDto dto, Guid requesterId);
     Task<TaskResponseDto> DelegateTaskAsync(Guid taskId, List<Guid> assigneeIds, Guid requesterId);
     Task UpdateStatusAsync(Guid taskId, Guid userId, TaskItemStatus status);
-    Task AcceptMelumatAsync(Guid taskId, Guid userId);
+    Task AcknowledgeInfoAsync(Guid taskId, Guid userId);
     Task CompleteTaskAsync(Guid taskId, Guid requesterId, bool value = true);
     Task<TaskResponseDto> SubmitTaskCompletionAsync(Guid taskId, Guid requesterId);
     Task<TaskResponseDto> ReviewTaskCompletionAsync(Guid taskId, Guid requesterId, bool approve);
     Task<CommentDto> AddCommentAsync(Guid taskId, Guid authorId, AddCommentDto dto);
     Task DeleteCommentAsync(Guid taskId, Guid commentId, Guid requesterId);
     Task DeleteAsync(Guid taskId, Guid requesterId);
-    Task<List<TaskResponseDto>> GetTasksScopedAsync(Guid? bolmeId, Guid? muessiseId);
+    Task<List<TaskResponseDto>> GetTasksScopedAsync(Guid? departmentId, Guid? institutionId);
     Task MarkAsReadAsync(Guid taskId, Guid userId);
     Task<SubTaskDto> AddSubTaskAsync(Guid taskId, Guid requesterId, string title);
     Task<SubTaskDto> UpdateSubTaskAsync(Guid taskId, Guid subTaskId, Guid requesterId, string title);

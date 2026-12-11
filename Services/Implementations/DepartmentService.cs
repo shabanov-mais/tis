@@ -7,78 +7,78 @@ using TaskApi.Services.Interfaces;
 
 namespace TaskApi.Services.Implementations;
 
-public class BolmeService : IBolmeService
+public class DepartmentService : IDepartmentService
 {
     private readonly AppDbContext _context;
     private readonly UserManager<AppUser> _userManager;
 
-    public BolmeService(AppDbContext context, UserManager<AppUser> userManager)
+    public DepartmentService(AppDbContext context, UserManager<AppUser> userManager)
     {
         _context = context;
         _userManager = userManager;
     }
 
-    public async Task<List<BolmeDto>> GetAllAsync(
+    public async Task<List<DepartmentDto>> GetAllAsync(
         Guid callerId,
-        Guid? muessiseId)
+        Guid? institutionId)
     {
         var user = await GetUserAsync(callerId);
         if (user is null)
             throw new ServiceException(ServiceErrorKind.Unauthorized);
 
-        IQueryable<Bolme> query = _context.Bolmeler
-            .Include(b => b.Muessise)
+        IQueryable<Department> query = _context.Departments
+            .Include(b => b.Institution)
             .Include(b => b.Users);
 
         if (UserRoleValues.Is(user.Role, UserRole.SuperAdmin))
         {
-            if (muessiseId.HasValue)
-                query = query.Where(b => b.MuessiseId == muessiseId.Value);
+            if (institutionId.HasValue)
+                query = query.Where(b => b.InstitutionId == institutionId.Value);
         }
         else if (UserRoleValues.Is(user.Role, UserRole.Admin))
         {
-            query = query.Where(b => b.MuessiseId == user.MuessiseId);
+            query = query.Where(b => b.InstitutionId == user.InstitutionId);
         }
         else if (UserRoleValues.Is(user.Role, UserRole.DepartmentAdmin))
         {
-            query = query.Where(b => b.Id == user.BolmeId);
+            query = query.Where(b => b.Id == user.DepartmentId);
         }
 
-        var bolmeler = await query.ToListAsync();
-        return bolmeler.Select(b => new BolmeDto
+        var departments = await query.ToListAsync();
+        return departments.Select(b => new DepartmentDto
             {
                 Id = b.Id,
-                Ad = b.Ad,
-                MuessiseId = b.MuessiseId,
-                MuessiseAd = b.Muessise?.Ad,
+                Name = b.Name,
+                InstitutionId = b.InstitutionId,
+                InstitutionName = b.Institution?.Name,
                 AdminUsername = b.AdminUsername,
                 UserCount = b.Users.Count
             }).ToList();
     }
 
-    public async Task<BolmeDto> CreateAsync(
-        CreateBolmeDto dto,
+    public async Task<DepartmentDto> CreateAsync(
+        CreateDepartmentDto dto,
         Guid callerId)
     {
-        if (!await CanManageMuessiseAsync(callerId, dto.MuessiseId))
+        if (!await CanManageInstitutionAsync(callerId, dto.InstitutionId))
             throw new ServiceException(ServiceErrorKind.Forbidden);
 
-        var muessise = await _context.Muessiseler.FindAsync(dto.MuessiseId);
-        if (muessise is null)
+        var institution = await _context.Institutions.FindAsync(dto.InstitutionId);
+        if (institution is null)
             throw new ServiceException(ServiceErrorKind.BadRequest, message: "Müəssisə tapılmadı.");
 
         if (!string.IsNullOrWhiteSpace(dto.AdminUsername) &&
             await _userManager.FindByNameAsync(dto.AdminUsername) is not null)
             throw new ServiceException(ServiceErrorKind.BadRequest, message: "Bu login artıq istifadə olunub.");
 
-        var bolme = new Bolme
+        var department = new Department
         {
-            Ad = dto.Ad.Trim(),
-            MuessiseId = dto.MuessiseId,
+            Name = dto.Name.Trim(),
+            InstitutionId = dto.InstitutionId,
             AdminUsername = dto.AdminUsername?.Trim()
         };
 
-        _context.Bolmeler.Add(bolme);
+        _context.Departments.Add(department);
         await _context.SaveChangesAsync();
 
         if (!string.IsNullOrWhiteSpace(dto.AdminUsername) &&
@@ -90,70 +90,70 @@ public class BolmeService : IBolmeService
                 UserName = dto.AdminUsername.Trim(),
                 FullName = dto.AdminFullName.Trim(),
                 Role = UserRoleValues.ToStoredValue(UserRole.DepartmentAdmin),
-                MuessiseId = dto.MuessiseId,
-                BolmeId = bolme.Id
+                InstitutionId = dto.InstitutionId,
+                DepartmentId = department.Id
             };
 
             var result = await _userManager.CreateAsync(adminUser, dto.AdminPassword);
             if (!result.Succeeded)
             {
-                _context.Bolmeler.Remove(bolme);
+                _context.Departments.Remove(department);
                 await _context.SaveChangesAsync();
                 throw new ServiceException(ServiceErrorKind.BadRequest, errors: result.Errors.Select(IdentityErrorLocalizer.Localize).ToList());
             }
         }
 
-        return new BolmeDto
+        return new DepartmentDto
             {
-                Id = bolme.Id,
-                Ad = bolme.Ad,
-                MuessiseId = bolme.MuessiseId,
-                MuessiseAd = muessise.Ad,
-                AdminUsername = bolme.AdminUsername,
+                Id = department.Id,
+                Name = department.Name,
+                InstitutionId = department.InstitutionId,
+                InstitutionName = institution.Name,
+                AdminUsername = department.AdminUsername,
                 UserCount = 0
             };
     }
 
-    public async Task<BolmeDto> UpdateAsync(
+    public async Task<DepartmentDto> UpdateAsync(
         Guid id,
-        UpdateBolmeDto dto,
+        UpdateDepartmentDto dto,
         Guid callerId)
     {
-        var bolme = await _context.Bolmeler.FindAsync(id);
-        if (bolme is null)
+        var department = await _context.Departments.FindAsync(id);
+        if (department is null)
             throw new ServiceException(ServiceErrorKind.NotFound);
 
-        if (!await CanManageMuessiseAsync(callerId, bolme.MuessiseId))
+        if (!await CanManageInstitutionAsync(callerId, department.InstitutionId))
             throw new ServiceException(ServiceErrorKind.Forbidden);
 
-        if (!string.IsNullOrWhiteSpace(dto.Ad))
-            bolme.Ad = dto.Ad.Trim();
+        if (!string.IsNullOrWhiteSpace(dto.Name))
+            department.Name = dto.Name.Trim();
 
         await _context.SaveChangesAsync();
-        return new BolmeDto
+        return new DepartmentDto
             {
-                Id = bolme.Id,
-                Ad = bolme.Ad,
-                MuessiseId = bolme.MuessiseId,
-                AdminUsername = bolme.AdminUsername
+                Id = department.Id,
+                Name = department.Name,
+                InstitutionId = department.InstitutionId,
+                AdminUsername = department.AdminUsername
             };
     }
 
     public async Task DeleteAsync(Guid id, Guid callerId)
     {
-        var bolme = await _context.Bolmeler
+        var department = await _context.Departments
             .Include(b => b.Users)
             .FirstOrDefaultAsync(b => b.Id == id);
-        if (bolme is null)
+        if (department is null)
             throw new ServiceException(ServiceErrorKind.NotFound);
 
-        if (!await CanManageMuessiseAsync(callerId, bolme.MuessiseId))
+        if (!await CanManageInstitutionAsync(callerId, department.InstitutionId))
             throw new ServiceException(ServiceErrorKind.Forbidden);
 
-        foreach (var user in bolme.Users.ToList())
+        foreach (var user in department.Users.ToList())
             await _userManager.DeleteAsync(user);
 
-        _context.Bolmeler.Remove(bolme);
+        _context.Departments.Remove(department);
         await _context.SaveChangesAsync();
         return;
     }
@@ -161,13 +161,13 @@ public class BolmeService : IBolmeService
     private Task<AppUser?> GetUserAsync(Guid userId) =>
         _userManager.FindByIdAsync(userId.ToString());
 
-    private async Task<bool> CanManageMuessiseAsync(Guid userId, Guid muessiseId)
+    private async Task<bool> CanManageInstitutionAsync(Guid userId, Guid institutionId)
     {
         var user = await GetUserAsync(userId);
         if (user is null)
             return false;
         if (UserRoleValues.Is(user.Role, UserRole.SuperAdmin))
             return true;
-        return UserRoleValues.Is(user.Role, UserRole.Admin) && user.MuessiseId == muessiseId;
+        return UserRoleValues.Is(user.Role, UserRole.Admin) && user.InstitutionId == institutionId;
     }
 }

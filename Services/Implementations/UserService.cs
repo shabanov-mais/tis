@@ -21,18 +21,18 @@ public class UserService : IUserService
 
     public async Task<List<UserDto>> GetAllAsync(
         Guid callerId,
-        Guid? muessiseId,
-        Guid? bolmeId)
+        Guid? institutionId,
+        Guid? departmentId)
     {
         var caller = await _userManager.FindByIdAsync(callerId.ToString());
         if (caller is null)
             throw new ServiceException(ServiceErrorKind.Unauthorized);
 
         IQueryable<AppUser> query = _userManager.Users;
-        if (muessiseId.HasValue)
-            query = query.Where(u => u.MuessiseId == muessiseId);
-        if (bolmeId.HasValue)
-            query = query.Where(u => u.BolmeId == bolmeId);
+        if (institutionId.HasValue)
+            query = query.Where(u => u.InstitutionId == institutionId);
+        if (departmentId.HasValue)
+            query = query.Where(u => u.DepartmentId == departmentId);
 
         var users = await query.ToListAsync();
         var ranks = await _db.UserRanks.AsNoTracking().ToListAsync();
@@ -64,21 +64,21 @@ public class UserService : IUserService
         if (user is null)
             throw new ServiceException(ServiceErrorKind.NotFound);
 
-        var requestedRank = dto.Rutbe?.Trim();
+        var requestedRank = dto.Rank?.Trim();
         var rank = string.IsNullOrWhiteSpace(requestedRank)
             ? null
             : await _db.UserRanks.FirstOrDefaultAsync(r => r.Name.ToLower() == requestedRank.ToLower());
         if (!string.IsNullOrWhiteSpace(requestedRank) && rank is null &&
-            !string.Equals(requestedRank, user.Rutbe, StringComparison.Ordinal))
+            !string.Equals(requestedRank, user.Rank, StringComparison.Ordinal))
             throw new ServiceException(ServiceErrorKind.BadRequest, message: "Rütbə kataloqda tapılmadı.");
 
         var newRole = string.IsNullOrWhiteSpace(dto.Role) ? user.Role : dto.Role.Trim();
 
         if (callerRole != UserRole.SuperAdmin)
         {
-            if (callerRole == UserRole.Admin && user.MuessiseId != caller.MuessiseId)
+            if (callerRole == UserRole.Admin && user.InstitutionId != caller.InstitutionId)
                 throw new ServiceException(ServiceErrorKind.Forbidden);
-            if (callerRole == UserRole.DepartmentAdmin && user.BolmeId != caller.BolmeId)
+            if (callerRole == UserRole.DepartmentAdmin && user.DepartmentId != caller.DepartmentId)
                 throw new ServiceException(ServiceErrorKind.Forbidden);
 
             if (user.Id == caller.Id)
@@ -99,13 +99,13 @@ public class UserService : IUserService
 
         user.FullName = dto.FullName;
         user.Role = newRole;
-        user.AtaAdi = dto.AtaAdi;
-        user.Rutbe = rank?.Name ?? requestedRank;
-        user.Vezife = dto.Vezife;
+        user.FatherName = dto.FatherName;
+        user.Rank = rank?.Name ?? requestedRank;
+        user.Position = dto.Position;
         if (callerRole == UserRole.SuperAdmin)
         {
-            if (dto.MuessiseId.HasValue) user.MuessiseId = dto.MuessiseId;
-            if (dto.BolmeId.HasValue) user.BolmeId = dto.BolmeId;
+            if (dto.InstitutionId.HasValue) user.InstitutionId = dto.InstitutionId;
+            if (dto.DepartmentId.HasValue) user.DepartmentId = dto.DepartmentId;
         }
 
         if (!string.IsNullOrWhiteSpace(dto.Username) && dto.Username != user.UserName)
@@ -150,9 +150,9 @@ public class UserService : IUserService
 
         if (callerRole != UserRole.SuperAdmin)
         {
-            if (callerRole == UserRole.Admin && user.MuessiseId != caller.MuessiseId)
+            if (callerRole == UserRole.Admin && user.InstitutionId != caller.InstitutionId)
                 throw new ServiceException(ServiceErrorKind.Forbidden);
-            if (callerRole == UserRole.DepartmentAdmin && user.BolmeId != caller.BolmeId)
+            if (callerRole == UserRole.DepartmentAdmin && user.DepartmentId != caller.DepartmentId)
                 throw new ServiceException(ServiceErrorKind.Forbidden);
             if (UserRoleValues.AdministrativeRank(user.Role) >=
                 UserRoleValues.AdministrativeRank(caller.Role))
@@ -169,7 +169,7 @@ public class UserService : IUserService
     private static UserDto MapUser(AppUser user, IReadOnlyCollection<UserRank> ranks)
     {
         var rank = ranks.FirstOrDefault(r => string.Equals(
-            r.Name, user.Rutbe?.Trim(), StringComparison.OrdinalIgnoreCase));
+            r.Name, user.Rank?.Trim(), StringComparison.OrdinalIgnoreCase));
         return new UserDto
         {
             Id = user.Id,
@@ -177,13 +177,13 @@ public class UserService : IUserService
             Username = user.UserName ?? string.Empty,
             Role = user.Role,
             Department = user.Department,
-            AtaAdi = user.AtaAdi,
-            Rutbe = user.Rutbe,
-            RutbeHerbidir = rank?.IsMilitary,
-            RutbeIyerarxiyaSirasi = rank?.HierarchyOrder,
-            Vezife = user.Vezife,
-            MuessiseId = user.MuessiseId,
-            BolmeId = user.BolmeId,
+            FatherName = user.FatherName,
+            Rank = user.Rank,
+            IsMilitaryRank = rank?.IsMilitary,
+            RankHierarchyOrder = rank?.HierarchyOrder,
+            Position = user.Position,
+            InstitutionId = user.InstitutionId,
+            DepartmentId = user.DepartmentId,
             LastLoginAt = user.LastLoginAt
         };
     }

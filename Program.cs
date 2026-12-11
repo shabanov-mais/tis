@@ -118,8 +118,8 @@ namespace TaskApi
             builder.Services.AddScoped<INotificationService, NotificationService>();
             builder.Services.AddScoped<IAuthService, AuthService>();
             builder.Services.AddScoped<IUserService, UserService>();
-            builder.Services.AddScoped<IMuessiseService, MuessiseService>();
-            builder.Services.AddScoped<IBolmeService, BolmeService>();
+            builder.Services.AddScoped<IInstitutionService, InstitutionService>();
+            builder.Services.AddScoped<IDepartmentService, DepartmentService>();
             builder.Services.AddScoped<IAnnouncementService, AnnouncementService>();
             builder.Services.AddScoped<IChatService, ChatService>();
             builder.Services.AddScoped<IActivityLogService, ActivityLogService>();

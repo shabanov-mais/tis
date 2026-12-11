@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace TaskApi.Models.Dtos.Requests;
 
@@ -10,9 +11,18 @@ public class UpdateUserDto
     public string Role { get; set; } = UserRoleValues.ToStoredValue(UserRole.Employee);
     public string? Username { get; set; }
     public string? NewPassword { get; set; }
-    public string? AtaAdi { get; set; }
-    public string? Rutbe { get; set; }
-    public string? Vezife { get; set; }
-    public Guid? MuessiseId { get; set; }
-    public Guid? BolmeId { get; set; }
+    [JsonPropertyName("ataAdi")]
+    public string? FatherName { get; set; }
+
+    [JsonPropertyName("rutbe")]
+    public string? Rank { get; set; }
+
+    [JsonPropertyName("vezife")]
+    public string? Position { get; set; }
+
+    [JsonPropertyName("muessiseId")]
+    public Guid? InstitutionId { get; set; }
+
+    [JsonPropertyName("bolmeId")]
+    public Guid? DepartmentId { get; set; }
 }

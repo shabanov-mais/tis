@@ -7,12 +7,12 @@ using TaskApi.Services.Interfaces;
 
 namespace TaskApi.Services.Implementations;
 
-public class MuessiseService : IMuessiseService
+public class InstitutionService : IInstitutionService
 {
     private readonly AppDbContext _context;
     private readonly UserManager<AppUser> _userManager;
 
-    public MuessiseService(AppDbContext context, UserManager<AppUser> userManager)
+    public InstitutionService(AppDbContext context, UserManager<AppUser> userManager)
     {
         _context = context;
         _userManager = userManager;
@@ -24,58 +24,58 @@ public class MuessiseService : IMuessiseService
         if (current is null)
             throw new ServiceException(ServiceErrorKind.Unauthorized);
 
-        var muessiseler = await _context.Muessiseler
+        var institutions = await _context.Institutions
             .Include(m => m.Users)
-            .Include(m => m.Bolmeler)
+            .Include(m => m.Departments)
             .ToListAsync();
 
         if (!UserRoleValues.Is(current.Role, UserRole.SuperAdmin))
         {
-            return muessiseler.Select(m => (object)new { m.Id, m.Ad, m.Logo }).ToList();
+            return institutions.Select(m => (object)new { m.Id, Ad = m.Name, m.Logo }).ToList();
         }
 
-        return muessiseler.Select(m => (object)new MuessiseDto
+        return institutions.Select(m => (object)new InstitutionDto
             {
                 Id = m.Id,
-                Ad = m.Ad,
+                Name = m.Name,
                 AdminUsername = m.AdminUsername,
-                YaranmaTarixi = m.YaranmaTarixi,
+                CreatedAt = m.CreatedAt,
                 UserCount = m.Users.Count,
-                BolmeCount = m.Bolmeler.Count,
+                DepartmentCount = m.Departments.Count,
                 Logo = m.Logo
             }).ToList();
     }
 
-    public async Task<MuessiseDto> GetByIdAsync(Guid id, Guid callerId)
+    public async Task<InstitutionDto> GetByIdAsync(Guid id, Guid callerId)
     {
         var current = await GetUserAsync(callerId);
         if (current is null)
             throw new ServiceException(ServiceErrorKind.Unauthorized);
 
-        if (!UserRoleValues.Is(current.Role, UserRole.SuperAdmin) && current.MuessiseId != id)
+        if (!UserRoleValues.Is(current.Role, UserRole.SuperAdmin) && current.InstitutionId != id)
             throw new ServiceException(ServiceErrorKind.Forbidden);
 
-        var muessise = await _context.Muessiseler
+        var institution = await _context.Institutions
             .Include(m => m.Users)
-            .Include(m => m.Bolmeler)
+            .Include(m => m.Departments)
             .FirstOrDefaultAsync(m => m.Id == id);
-        if (muessise is null)
+        if (institution is null)
             throw new ServiceException(ServiceErrorKind.NotFound);
 
-        return new MuessiseDto
+        return new InstitutionDto
             {
-                Id = muessise.Id,
-                Ad = muessise.Ad,
-                AdminUsername = muessise.AdminUsername,
-                YaranmaTarixi = muessise.YaranmaTarixi,
-                UserCount = muessise.Users.Count,
-                BolmeCount = muessise.Bolmeler.Count,
-                Logo = muessise.Logo
+                Id = institution.Id,
+                Name = institution.Name,
+                AdminUsername = institution.AdminUsername,
+                CreatedAt = institution.CreatedAt,
+                UserCount = institution.Users.Count,
+                DepartmentCount = institution.Departments.Count,
+                Logo = institution.Logo
             };
     }
 
-    public async Task<MuessiseDto> CreateAsync(
-        CreateMuessiseDto dto,
+    public async Task<InstitutionDto> CreateAsync(
+        CreateInstitutionDto dto,
         Guid callerId)
     {
         if (!await IsSuperAdminAsync(callerId))
@@ -84,15 +84,15 @@ public class MuessiseService : IMuessiseService
         if (await _userManager.FindByNameAsync(dto.AdminUsername) is not null)
             throw new ServiceException(ServiceErrorKind.BadRequest, message: "Bu login artıq istifadə olunub.");
 
-        var muessise = new Muessise
+        var institution = new Institution
         {
-            Ad = dto.Ad.Trim(),
+            Name = dto.Name.Trim(),
             AdminUsername = dto.AdminUsername.Trim(),
-            YaranmaTarixi = DateTime.UtcNow,
+            CreatedAt = DateTime.UtcNow,
             Logo = dto.Logo
         };
 
-        _context.Muessiseler.Add(muessise);
+        _context.Institutions.Add(institution);
         await _context.SaveChangesAsync();
 
         var adminUser = new AppUser
@@ -100,32 +100,32 @@ public class MuessiseService : IMuessiseService
             UserName = dto.AdminUsername.Trim(),
             FullName = dto.AdminFullName.Trim(),
             Role = UserRoleValues.ToStoredValue(UserRole.Admin),
-            MuessiseId = muessise.Id
+            InstitutionId = institution.Id
         };
 
         var result = await _userManager.CreateAsync(adminUser, dto.AdminPassword);
         if (!result.Succeeded)
         {
-            _context.Muessiseler.Remove(muessise);
+            _context.Institutions.Remove(institution);
             await _context.SaveChangesAsync();
             throw new ServiceException(ServiceErrorKind.BadRequest, errors: result.Errors.Select(IdentityErrorLocalizer.Localize).ToList());
         }
 
-        return new MuessiseDto
+        return new InstitutionDto
             {
-                Id = muessise.Id,
-                Ad = muessise.Ad,
-                AdminUsername = muessise.AdminUsername,
-                YaranmaTarixi = muessise.YaranmaTarixi,
+                Id = institution.Id,
+                Name = institution.Name,
+                AdminUsername = institution.AdminUsername,
+                CreatedAt = institution.CreatedAt,
                 UserCount = 1,
-                BolmeCount = 0,
-                Logo = muessise.Logo
+                DepartmentCount = 0,
+                Logo = institution.Logo
             };
     }
 
-    public async Task<MuessiseDto> UpdateAsync(
+    public async Task<InstitutionDto> UpdateAsync(
         Guid id,
-        UpdateMuessiseDto dto,
+        UpdateInstitutionDto dto,
         Guid callerId)
     {
         var current = await GetUserAsync(callerId);
@@ -133,27 +133,27 @@ public class MuessiseService : IMuessiseService
             throw new ServiceException(ServiceErrorKind.Unauthorized);
 
         if (!UserRoleValues.Is(current.Role, UserRole.SuperAdmin) &&
-            !(UserRoleValues.Is(current.Role, UserRole.Admin) && current.MuessiseId == id))
+            !(UserRoleValues.Is(current.Role, UserRole.Admin) && current.InstitutionId == id))
             throw new ServiceException(ServiceErrorKind.Forbidden);
 
-        var muessise = await _context.Muessiseler.FindAsync(id);
-        if (muessise is null)
+        var institution = await _context.Institutions.FindAsync(id);
+        if (institution is null)
             throw new ServiceException(ServiceErrorKind.NotFound);
 
-        if (!string.IsNullOrWhiteSpace(dto.Ad))
-            muessise.Ad = dto.Ad.Trim();
+        if (!string.IsNullOrWhiteSpace(dto.Name))
+            institution.Name = dto.Name.Trim();
         if (dto.Logo is not null)
-            muessise.Logo = dto.Logo == "" ? null : dto.Logo;
+            institution.Logo = dto.Logo == "" ? null : dto.Logo;
 
         await _context.SaveChangesAsync();
 
-        return new MuessiseDto
+        return new InstitutionDto
             {
-                Id = muessise.Id,
-                Ad = muessise.Ad,
-                AdminUsername = muessise.AdminUsername,
-                YaranmaTarixi = muessise.YaranmaTarixi,
-                Logo = muessise.Logo
+                Id = institution.Id,
+                Name = institution.Name,
+                AdminUsername = institution.AdminUsername,
+                CreatedAt = institution.CreatedAt,
+                Logo = institution.Logo
             };
     }
 
@@ -162,17 +162,17 @@ public class MuessiseService : IMuessiseService
         if (!await IsSuperAdminAsync(callerId))
             throw new ServiceException(ServiceErrorKind.Forbidden);
 
-        var muessise = await _context.Muessiseler
+        var institution = await _context.Institutions
             .Include(m => m.Users)
-            .Include(m => m.Bolmeler)
+            .Include(m => m.Departments)
             .FirstOrDefaultAsync(m => m.Id == id);
-        if (muessise is null)
+        if (institution is null)
             throw new ServiceException(ServiceErrorKind.NotFound);
 
-        foreach (var user in muessise.Users.ToList())
+        foreach (var user in institution.Users.ToList())
             await _userManager.DeleteAsync(user);
 
-        _context.Muessiseler.Remove(muessise);
+        _context.Institutions.Remove(institution);
         await _context.SaveChangesAsync();
         return;
     }

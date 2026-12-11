@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations.Schema;
 using Microsoft.AspNetCore.Identity;
 
 public class AppUser : IdentityUser<Guid>
@@ -5,16 +6,29 @@ public class AppUser : IdentityUser<Guid>
     public string FullName { get; set; } = string.Empty;
     public string? Department { get; set; }
     public string Role { get; set; } = UserRoleValues.ToStoredValue(UserRole.Employee);
-    public string? AtaAdi { get; set; }
-    public string? Rutbe { get; set; }
-    public string? Vezife { get; set; }
-    public DateTime? LastLoginAt { get; set; }
-    
-    public Guid? MuessiseId { get; set; }
-    public Guid? BolmeId { get; set; }
 
-    public Muessise? Muessise { get; set; }
-    public Bolme? Bolme { get; set; }
+    [Column("AtaAdi")]
+    public string? FatherName { get; set; }
+
+    [Column("Rutbe")]
+    public string? Rank { get; set; }
+
+    [Column("Vezife")]
+    public string? Position { get; set; }
+
+    public DateTime? LastLoginAt { get; set; }
+
+    [Column("MuessiseId")]
+    public Guid? InstitutionId { get; set; }
+
+    [Column("BolmeId")]
+    public Guid? DepartmentId { get; set; }
+
+    [ForeignKey(nameof(InstitutionId))]
+    public Institution? Institution { get; set; }
+
+    [ForeignKey(nameof(DepartmentId))]
+    public Department? DepartmentEntity { get; set; }
 
     public ICollection<TaskItem> CreatedTasks { get; set; } = [];
     public ICollection<TaskAssignment> Assignments { get; set; } = [];

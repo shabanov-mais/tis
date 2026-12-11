@@ -1,14 +1,32 @@
+using System.Text.Json.Serialization;
+
 namespace TaskApi.Models.Dtos.Responses;
 
 public class NoteDto
 {
     public Guid Id { get; set; }
-    public string Metn { get; set; } = string.Empty;
-    public string Notlar { get; set; } = string.Empty;
-    public bool Tamamlanib { get; set; }
-    public string YaranmaTarixi { get; set; } = string.Empty;
-    public bool TarixAktiv { get; set; }
-    public bool SaatAktiv { get; set; }
-    public string? Tarix { get; set; }
-    public string? Saat { get; set; }
+
+    [JsonPropertyName("metn")]
+    public string Text { get; set; } = string.Empty;
+
+    [JsonPropertyName("notlar")]
+    public string Details { get; set; } = string.Empty;
+
+    [JsonPropertyName("tamamlanib")]
+    public bool IsCompleted { get; set; }
+
+    [JsonPropertyName("yaranmaTarixi")]
+    public string CreatedAt { get; set; } = string.Empty;
+
+    [JsonPropertyName("tarixAktiv")]
+    public bool IsDateEnabled { get; set; }
+
+    [JsonPropertyName("saatAktiv")]
+    public bool IsTimeEnabled { get; set; }
+
+    [JsonPropertyName("tarix")]
+    public string? Date { get; set; }
+
+    [JsonPropertyName("saat")]
+    public string? Time { get; set; }
 }

@@ -32,10 +32,10 @@ public class ActivityLogService : IActivityLogService
         if (userRole != UserRole.SuperAdmin)
         {
             var scopeLogins = userRole == UserRole.Admin
-                ? await _context.Users.Where(u => u.MuessiseId == user.MuessiseId)
+                ? await _context.Users.Where(u => u.InstitutionId == user.InstitutionId)
                     .Select(u => u.UserName!)
                     .ToListAsync()
-                : await _context.Users.Where(u => u.BolmeId == user.BolmeId)
+                : await _context.Users.Where(u => u.DepartmentId == user.DepartmentId)
                     .Select(u => u.UserName!)
                     .ToListAsync();
 

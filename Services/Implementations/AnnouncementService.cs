@@ -34,8 +34,8 @@ public class AnnouncementService : IAnnouncementService
 
         var mine = announcements.Where(a =>
             a.Recipients.Contains(userLogin) ||
-            (a.IsForAll && (a.Creator?.MuessiseId == null ||
-                            a.Creator?.MuessiseId == current.MuessiseId)));
+            (a.IsForAll && (a.Creator?.InstitutionId == null ||
+                            a.Creator?.InstitutionId == current.InstitutionId)));
 
         return mine.Select(MapToDto).ToList();
     }
@@ -58,7 +58,7 @@ public class AnnouncementService : IAnnouncementService
         if (currentRole != UserRole.SuperAdmin)
         {
             announcements = announcements
-                .Where(a => a.Creator?.MuessiseId == current.MuessiseId)
+                .Where(a => a.Creator?.InstitutionId == current.InstitutionId)
                 .ToList();
         }
 
@@ -91,7 +91,7 @@ public class AnnouncementService : IAnnouncementService
             if (currentRole != UserRole.SuperAdmin)
             {
                 recipients = await _context.Users
-                    .Where(u => u.MuessiseId == current.MuessiseId
+                    .Where(u => u.InstitutionId == current.InstitutionId
                                 && u.UserName != null
                                 && recipients.Contains(u.UserName))
                     .Select(u => u.UserName!)
@@ -107,8 +107,8 @@ public class AnnouncementService : IAnnouncementService
         else
         {
             var users = _context.Users.AsQueryable();
-            if (current.MuessiseId.HasValue)
-                users = users.Where(u => u.MuessiseId == current.MuessiseId);
+            if (current.InstitutionId.HasValue)
+                users = users.Where(u => u.InstitutionId == current.InstitutionId);
 
             recipientIds = await users.Select(u => u.Id).ToListAsync();
         }
@@ -165,7 +165,7 @@ public class AnnouncementService : IAnnouncementService
             throw new ServiceException(ServiceErrorKind.NotFound);
 
         if (currentRole != UserRole.SuperAdmin &&
-            announcement.Creator?.MuessiseId != current.MuessiseId)
+            announcement.Creator?.InstitutionId != current.InstitutionId)
             throw new ServiceException(ServiceErrorKind.Forbidden);
 
         _context.Announcements.Remove(announcement);
