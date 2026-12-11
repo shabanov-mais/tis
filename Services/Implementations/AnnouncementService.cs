@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using TaskApi.Data;
+using TaskApi.Mappers;
 using TaskApi.Services;
 using TaskApi.Services.Exceptions;
 using TaskApi.Services.Interfaces;
@@ -37,7 +38,7 @@ public class AnnouncementService : IAnnouncementService
             (a.IsForAll && (a.Creator?.InstitutionId == null ||
                             a.Creator?.InstitutionId == current.InstitutionId)));
 
-        return mine.Select(MapToDto).ToList();
+        return mine.Select(AnnouncementMapper.ToDto).ToList();
     }
 
     public async Task<List<AnnouncementDto>> GetAllAsync(Guid userId)
@@ -62,7 +63,7 @@ public class AnnouncementService : IAnnouncementService
                 .ToList();
         }
 
-        return announcements.Select(MapToDto).ToList();
+        return announcements.Select(AnnouncementMapper.ToDto).ToList();
     }
 
     public async Task<AnnouncementDto> CreateAsync(
@@ -76,13 +77,7 @@ public class AnnouncementService : IAnnouncementService
             !UserRoleValues.CanManageUsers(currentRole))
             throw new ServiceException(ServiceErrorKind.Forbidden);
 
-        var announcement = new Announcement
-        {
-            Title = dto.Title,
-            Text = dto.Text,
-            CreatorId = userId,
-            IsForAll = dto.IsForAll
-        };
+        var announcement = AnnouncementMapper.ToEntity(dto, userId);
 
         List<Guid> recipientIds;
         if (!dto.IsForAll)
@@ -125,7 +120,7 @@ public class AnnouncementService : IAnnouncementService
             announcement.Id);
         await _context.SaveChangesAsync();
 
-        return MapToDto(announcement);
+        return AnnouncementMapper.ToDto(announcement);
     }
 
     public async Task MarkReadAsync(Guid id, string userLogin)
@@ -175,16 +170,4 @@ public class AnnouncementService : IAnnouncementService
 
     private Task<AppUser?> GetUserAsync(Guid userId) =>
         _userManager.FindByIdAsync(userId.ToString());
-
-    private static AnnouncementDto MapToDto(Announcement announcement) => new()
-    {
-        Id = announcement.Id,
-        Title = announcement.Title,
-        Text = announcement.Text,
-        CreatedAt = announcement.CreatedAt,
-        IsForAll = announcement.IsForAll,
-        Recipients = announcement.Recipients,
-        ReadByLogins = announcement.Reads.Select(r => r.UserLogin).ToList(),
-        CreatorLogin = announcement.Creator?.UserName ?? string.Empty
-    };
 }

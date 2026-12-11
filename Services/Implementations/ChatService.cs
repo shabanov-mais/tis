@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using System.Collections.Concurrent;
 using TaskApi.Data;
+using TaskApi.Mappers;
 using TaskApi.Services;
 using TaskApi.Services.Exceptions;
 using TaskApi.Services.Interfaces;
@@ -29,7 +30,7 @@ public class ChatService : IChatService
                  (m.SenderLogin == with && m.ReceiverLogin == login)))
             .OrderBy(m => m.CreatedAt)
             .ToListAsync();
-        return messages.Select(MapDto).ToList();
+        return messages.Select(ChatMapper.ToDto).ToList();
     }
 
     public async Task<ChatMessageDto> SendAsync(
@@ -54,20 +55,11 @@ public class ChatService : IChatService
             }
         }
 
-        var message = new ChatMessage
-        {
-            SenderLogin = login,
-            SenderName = sender?.FullName ?? login,
-            ReceiverLogin = dto.ReceiverLogin,
-            ReceiverName = dto.ReceiverName,
-            Text = dto.Text,
-            ReplyToMessageId = repliedMessage?.Id,
-            ReplyToSenderName = repliedMessage?.SenderName,
-            ReplyToText = repliedMessage?.Text,
-            FileName = dto.FileName,
-            FileType = dto.FileType,
-            FileBase64 = dto.FileBase64
-        };
+        var message = ChatMapper.ToEntity(
+            dto,
+            login,
+            sender?.FullName ?? login,
+            repliedMessage);
         _context.ChatMessages.Add(message);
         if (sender is not null && recipient is not null)
         {
@@ -83,7 +75,7 @@ public class ChatService : IChatService
         }
 
         await _context.SaveChangesAsync();
-        return MapDto(message);
+        return ChatMapper.ToDto(message);
     }
 
     public async Task MarkReadAsync(string login, string from)
@@ -120,8 +112,7 @@ public class ChatService : IChatService
         if (message.SenderLogin != login)
             throw new ServiceException(ServiceErrorKind.Forbidden);
 
-        message.Text = dto.Text;
-        message.IsEdited = true;
+        ChatMapper.ApplyEdit(message, dto);
         await _context.SaveChangesAsync();
         return;
     }
@@ -162,32 +153,7 @@ public class ChatService : IChatService
                 (m.SenderLogin == partner && m.ReceiverLogin == login));
             var unread = messages.Count(m =>
                 m.SenderLogin == partner && m.ReceiverLogin == login && !m.IsRead);
-            return new ChatConversationDto
-            {
-                PartnerLogin = partner,
-                LastMessage = MapDto(lastMessage),
-                UnreadCount = unread
-            };
+            return ChatMapper.ToConversationDto(partner, lastMessage, unread);
         }).ToList();
     }
-
-    private static ChatMessageDto MapDto(ChatMessage message) => new()
-    {
-        Id = message.Id,
-        SenderLogin = message.SenderLogin,
-        SenderName = message.SenderName,
-        ReceiverLogin = message.ReceiverLogin,
-        ReceiverName = message.ReceiverName,
-        Text = message.Text,
-        ReplyToMessageId = message.ReplyToMessageId,
-        ReplyToSenderName = message.ReplyToSenderName,
-        ReplyToText = message.ReplyToText,
-        CreatedAt = message.CreatedAt,
-        IsRead = message.IsRead,
-        IsDeleted = message.IsDeleted,
-        IsEdited = message.IsEdited,
-        FileName = message.FileName,
-        FileType = message.FileType,
-        FileBase64 = message.FileBase64
-    };
 }

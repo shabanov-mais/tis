@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using TaskApi.Data;
+using TaskApi.Mappers;
 using TaskApi.Services;
 using TaskApi.Services.Exceptions;
 using TaskApi.Services.Interfaces;
@@ -18,25 +19,15 @@ public class NoteService : INoteService
             .Where(n => n.UserLogin == userLogin)
             .OrderByDescending(n => n.CreatedAt)
             .ToListAsync();
-        return notes.Select(MapDto).ToList();
+        return notes.Select(NoteMapper.ToDto).ToList();
     }
 
     public async Task<NoteDto> CreateAsync(SaveNoteDto dto, string userLogin)
     {
-        var note = new Note
-        {
-            UserLogin = userLogin,
-            Text = dto.Text,
-            Details = dto.Details,
-            IsCompleted = dto.IsCompleted,
-            IsDateEnabled = dto.IsDateEnabled,
-            IsTimeEnabled = dto.IsTimeEnabled,
-            Date = dto.Date,
-            Time = dto.Time
-        };
+        var note = NoteMapper.ToEntity(dto, userLogin);
         _context.Notes.Add(note);
         await _context.SaveChangesAsync();
-        return MapDto(note);
+        return NoteMapper.ToDto(note);
     }
 
     public async Task<NoteDto> UpdateAsync(
@@ -50,16 +41,10 @@ public class NoteService : INoteService
         if (note.UserLogin != userLogin)
             throw new ServiceException(ServiceErrorKind.Forbidden);
 
-        note.Text = dto.Text;
-        note.Details = dto.Details;
-        note.IsCompleted = dto.IsCompleted;
-        note.IsDateEnabled = dto.IsDateEnabled;
-        note.IsTimeEnabled = dto.IsTimeEnabled;
-        note.Date = dto.Date;
-        note.Time = dto.Time;
+        NoteMapper.ApplyToEntity(note, dto);
 
         await _context.SaveChangesAsync();
-        return MapDto(note);
+        return NoteMapper.ToDto(note);
     }
 
     public async Task DeleteAsync(Guid id, string userLogin)
@@ -74,17 +59,4 @@ public class NoteService : INoteService
         await _context.SaveChangesAsync();
         return;
     }
-
-    private static NoteDto MapDto(Note note) => new()
-    {
-        Id = note.Id,
-        Text = note.Text,
-        Details = note.Details,
-        IsCompleted = note.IsCompleted,
-        CreatedAt = note.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
-        IsDateEnabled = note.IsDateEnabled,
-        IsTimeEnabled = note.IsTimeEnabled,
-        Date = note.Date,
-        Time = note.Time
-    };
 }

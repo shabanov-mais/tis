@@ -5,6 +5,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using TaskApi.Data;
+using TaskApi.Mappers;
 using TaskApi.Services;
 using TaskApi.Services.Exceptions;
 using TaskApi.Services.Interfaces;
@@ -94,24 +95,18 @@ public class AuthService : IAuthService
         if (!string.IsNullOrWhiteSpace(requestedRank) && rank is null)
             throw new ServiceException(ServiceErrorKind.BadRequest, message: "Rütbə kataloqda tapılmadı.");
 
-        var user = new AppUser
-        {
-            FullName = dto.FullName,
-            Department = dto.Department,
-            UserName = dto.Username,
-            Role = UserRoleValues.ToStoredValue(requestedRole.Value),
-            FatherName = dto.FatherName?.Trim(),
-            Rank = rank?.Name,
-            Position = dto.Position?.Trim(),
-            InstitutionId = institutionId,
-            DepartmentId = departmentId
-        };
+        var user = UserMapper.ToAppUser(
+            dto,
+            UserRoleValues.ToStoredValue(requestedRole.Value),
+            rank?.Name,
+            institutionId,
+            departmentId);
 
         var result = await _userManager.CreateAsync(user, dto.Password);
         if (!result.Succeeded)
             throw new ServiceException(ServiceErrorKind.BadRequest, errors: result.Errors.Select(IdentityErrorLocalizer.Localize).ToList());
 
-        return new RegisterResponseDto { Message = "Qeydiyyat uğurlu oldu." };
+        return AuthMapper.ToRegisterResponse();
     }
 
     public async Task<LoginResponseDto> LoginAsync(LoginDto dto)
@@ -132,20 +127,14 @@ public class AuthService : IAuthService
         user.LastLoginAt = DateTime.UtcNow;
         await _userManager.UpdateAsync(user);
 
-        _context.ActivityLogs.Add(new ActivityLogItem
-        {
-            Type = AuditEventType.Login.ToStorageValue(),
-            UserFullName = user.FullName,
-            UserLogin = user.UserName ?? string.Empty,
-            Description = $"{user.FullName} ({user.Role}) sistemə daxil oldu"
-        });
+        _context.ActivityLogs.Add(ActivityLogMapper.ToEntity(
+            AuditEventType.Login.ToStorageValue(),
+            user.FullName,
+            user.UserName ?? string.Empty,
+            $"{user.FullName} ({user.Role}) sistemə daxil oldu"));
         await _context.SaveChangesAsync();
 
-        return new LoginResponseDto
-            {
-                Token = GenerateJwtToken(user),
-                User = await ToUserDtoAsync(user)
-            };
+        return AuthMapper.ToLoginResponse(GenerateJwtToken(user), await ToUserDtoAsync(user));
     }
 
     public async Task<UserDto?> GetCurrentUserAsync(Guid userId)
@@ -189,33 +178,14 @@ public class AuthService : IAuthService
                 throw new ServiceException(ServiceErrorKind.BadRequest, errors: passResult.Errors.Select(IdentityErrorLocalizer.Localize).ToList());
         }
 
-        return new ChangeCredentialsResponseDto
-            {
-                Message = "Məlumatlar yeniləndi.",
-                Token = GenerateJwtToken(user)
-            };
+        return AuthMapper.ToChangeCredentialsResponse(GenerateJwtToken(user));
     }
 
     private async Task<UserDto> ToUserDtoAsync(AppUser user)
     {
         var rank = await _context.UserRanks.AsNoTracking().FirstOrDefaultAsync(r =>
             r.Name.ToLower() == (user.Rank ?? string.Empty).ToLower());
-        return new UserDto
-        {
-            Id = user.Id,
-            FullName = user.FullName,
-            Username = user.UserName ?? string.Empty,
-            Role = user.Role,
-            Department = user.Department,
-            FatherName = user.FatherName,
-            Rank = user.Rank,
-            IsMilitaryRank = rank?.IsMilitary,
-            RankHierarchyOrder = rank?.HierarchyOrder,
-            Position = user.Position,
-            InstitutionId = user.InstitutionId,
-            DepartmentId = user.DepartmentId,
-            LastLoginAt = user.LastLoginAt
-        };
+        return UserMapper.ToDto(user, rank);
     }
 
     private string GenerateJwtToken(AppUser user)

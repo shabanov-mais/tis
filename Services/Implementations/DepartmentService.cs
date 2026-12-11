@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using TaskApi.Data;
+using TaskApi.Mappers;
 using TaskApi.Services;
 using TaskApi.Services.Exceptions;
 using TaskApi.Services.Interfaces;
@@ -45,15 +46,7 @@ public class DepartmentService : IDepartmentService
         }
 
         var departments = await query.ToListAsync();
-        return departments.Select(b => new DepartmentDto
-            {
-                Id = b.Id,
-                Name = b.Name,
-                InstitutionId = b.InstitutionId,
-                InstitutionName = b.Institution?.Name,
-                AdminUsername = b.AdminUsername,
-                UserCount = b.Users.Count
-            }).ToList();
+        return departments.Select(DepartmentMapper.ToDto).ToList();
     }
 
     public async Task<DepartmentDto> CreateAsync(
@@ -71,12 +64,7 @@ public class DepartmentService : IDepartmentService
             await _userManager.FindByNameAsync(dto.AdminUsername) is not null)
             throw new ServiceException(ServiceErrorKind.BadRequest, message: "Bu login artıq istifadə olunub.");
 
-        var department = new Department
-        {
-            Name = dto.Name.Trim(),
-            InstitutionId = dto.InstitutionId,
-            AdminUsername = dto.AdminUsername?.Trim()
-        };
+        var department = DepartmentMapper.ToEntity(dto);
 
         _context.Departments.Add(department);
         await _context.SaveChangesAsync();
@@ -85,14 +73,7 @@ public class DepartmentService : IDepartmentService
             !string.IsNullOrWhiteSpace(dto.AdminFullName) &&
             !string.IsNullOrWhiteSpace(dto.AdminPassword))
         {
-            var adminUser = new AppUser
-            {
-                UserName = dto.AdminUsername.Trim(),
-                FullName = dto.AdminFullName.Trim(),
-                Role = UserRoleValues.ToStoredValue(UserRole.DepartmentAdmin),
-                InstitutionId = dto.InstitutionId,
-                DepartmentId = department.Id
-            };
+            var adminUser = DepartmentMapper.ToAdminUser(dto, department.Id);
 
             var result = await _userManager.CreateAsync(adminUser, dto.AdminPassword);
             if (!result.Succeeded)
@@ -103,15 +84,7 @@ public class DepartmentService : IDepartmentService
             }
         }
 
-        return new DepartmentDto
-            {
-                Id = department.Id,
-                Name = department.Name,
-                InstitutionId = department.InstitutionId,
-                InstitutionName = institution.Name,
-                AdminUsername = department.AdminUsername,
-                UserCount = 0
-            };
+        return DepartmentMapper.ToDto(department, institution.Name, 0);
     }
 
     public async Task<DepartmentDto> UpdateAsync(
@@ -126,17 +99,10 @@ public class DepartmentService : IDepartmentService
         if (!await CanManageInstitutionAsync(callerId, department.InstitutionId))
             throw new ServiceException(ServiceErrorKind.Forbidden);
 
-        if (!string.IsNullOrWhiteSpace(dto.Name))
-            department.Name = dto.Name.Trim();
+        DepartmentMapper.ApplyUpdate(department, dto);
 
         await _context.SaveChangesAsync();
-        return new DepartmentDto
-            {
-                Id = department.Id,
-                Name = department.Name,
-                InstitutionId = department.InstitutionId,
-                AdminUsername = department.AdminUsername
-            };
+        return DepartmentMapper.ToDto(department);
     }
 
     public async Task DeleteAsync(Guid id, Guid callerId)

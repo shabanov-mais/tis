@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using TaskApi.Data;
+using TaskApi.Mappers;
 using TaskApi.Services;
 using TaskApi.Services.Exceptions;
 using TaskApi.Services.Interfaces;
@@ -43,14 +44,6 @@ public class ActivityLogService : IActivityLogService
         }
 
         var logs = await query.Take(500).ToListAsync();
-        return logs.Select(log => new ActivityLogDto
-            {
-                Id = log.Id,
-                Type = log.Type,
-                UserFullName = log.UserFullName,
-                UserLogin = log.UserLogin,
-                Description = log.Description,
-                CreatedAt = log.CreatedAt
-            }).ToList();
+        return logs.Select(ActivityLogMapper.ToDto).ToList();
     }
 }

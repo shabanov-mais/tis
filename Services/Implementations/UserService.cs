@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using TaskApi.Data;
+using TaskApi.Mappers;
 using TaskApi.Models.Entities;
 using TaskApi.Services;
 using TaskApi.Services.Exceptions;
@@ -36,7 +37,7 @@ public class UserService : IUserService
 
         var users = await query.ToListAsync();
         var ranks = await _db.UserRanks.AsNoTracking().ToListAsync();
-        return users.Select(u => MapUser(u, ranks)).ToList();
+        return users.Select(u => UserMapper.ToDto(u, ranks)).ToList();
     }
 
     public async Task<UserDto> GetByIdAsync(Guid id)
@@ -45,7 +46,7 @@ public class UserService : IUserService
         if (user is null)
             throw new ServiceException(ServiceErrorKind.NotFound);
         var ranks = await _db.UserRanks.AsNoTracking().ToListAsync();
-        return MapUser(user, ranks);
+        return UserMapper.ToDto(user, ranks);
     }
 
     public async Task<UserDto> UpdateAsync(
@@ -97,16 +98,12 @@ public class UserService : IUserService
             }
         }
 
-        user.FullName = dto.FullName;
-        user.Role = newRole;
-        user.FatherName = dto.FatherName;
-        user.Rank = rank?.Name ?? requestedRank;
-        user.Position = dto.Position;
-        if (callerRole == UserRole.SuperAdmin)
-        {
-            if (dto.InstitutionId.HasValue) user.InstitutionId = dto.InstitutionId;
-            if (dto.DepartmentId.HasValue) user.DepartmentId = dto.DepartmentId;
-        }
+        UserMapper.ApplyUpdate(
+            user,
+            dto,
+            newRole,
+            rank?.Name ?? requestedRank,
+            callerRole == UserRole.SuperAdmin);
 
         if (!string.IsNullOrWhiteSpace(dto.Username) && dto.Username != user.UserName)
         {
@@ -129,7 +126,7 @@ public class UserService : IUserService
         }
 
         var ranks = await _db.UserRanks.AsNoTracking().ToListAsync();
-        return MapUser(user, ranks);
+        return UserMapper.ToDto(user, ranks);
     }
 
     public async Task DeleteAsync(Guid id, Guid callerId)
@@ -164,27 +161,5 @@ public class UserService : IUserService
             throw new ServiceException(ServiceErrorKind.BadRequest, errors: result.Errors.Select(IdentityErrorLocalizer.Localize).ToList());
 
         return;
-    }
-
-    private static UserDto MapUser(AppUser user, IReadOnlyCollection<UserRank> ranks)
-    {
-        var rank = ranks.FirstOrDefault(r => string.Equals(
-            r.Name, user.Rank?.Trim(), StringComparison.OrdinalIgnoreCase));
-        return new UserDto
-        {
-            Id = user.Id,
-            FullName = user.FullName,
-            Username = user.UserName ?? string.Empty,
-            Role = user.Role,
-            Department = user.Department,
-            FatherName = user.FatherName,
-            Rank = user.Rank,
-            IsMilitaryRank = rank?.IsMilitary,
-            RankHierarchyOrder = rank?.HierarchyOrder,
-            Position = user.Position,
-            InstitutionId = user.InstitutionId,
-            DepartmentId = user.DepartmentId,
-            LastLoginAt = user.LastLoginAt
-        };
     }
 }

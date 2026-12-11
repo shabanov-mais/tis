@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using TaskApi.Data;
+using TaskApi.Mappers;
 using TaskApi.Services;
 using TaskApi.Services.Exceptions;
 using TaskApi.Services.Interfaces;
@@ -31,19 +32,10 @@ public class InstitutionService : IInstitutionService
 
         if (!UserRoleValues.Is(current.Role, UserRole.SuperAdmin))
         {
-            return institutions.Select(m => (object)new { m.Id, Ad = m.Name, m.Logo }).ToList();
+            return institutions.Select(InstitutionMapper.ToSummary).ToList();
         }
 
-        return institutions.Select(m => (object)new InstitutionDto
-            {
-                Id = m.Id,
-                Name = m.Name,
-                AdminUsername = m.AdminUsername,
-                CreatedAt = m.CreatedAt,
-                UserCount = m.Users.Count,
-                DepartmentCount = m.Departments.Count,
-                Logo = m.Logo
-            }).ToList();
+        return institutions.Select(m => (object)InstitutionMapper.ToDto(m)).ToList();
     }
 
     public async Task<InstitutionDto> GetByIdAsync(Guid id, Guid callerId)
@@ -62,16 +54,7 @@ public class InstitutionService : IInstitutionService
         if (institution is null)
             throw new ServiceException(ServiceErrorKind.NotFound);
 
-        return new InstitutionDto
-            {
-                Id = institution.Id,
-                Name = institution.Name,
-                AdminUsername = institution.AdminUsername,
-                CreatedAt = institution.CreatedAt,
-                UserCount = institution.Users.Count,
-                DepartmentCount = institution.Departments.Count,
-                Logo = institution.Logo
-            };
+        return InstitutionMapper.ToDto(institution);
     }
 
     public async Task<InstitutionDto> CreateAsync(
@@ -84,24 +67,12 @@ public class InstitutionService : IInstitutionService
         if (await _userManager.FindByNameAsync(dto.AdminUsername) is not null)
             throw new ServiceException(ServiceErrorKind.BadRequest, message: "Bu login artıq istifadə olunub.");
 
-        var institution = new Institution
-        {
-            Name = dto.Name.Trim(),
-            AdminUsername = dto.AdminUsername.Trim(),
-            CreatedAt = DateTime.UtcNow,
-            Logo = dto.Logo
-        };
+        var institution = InstitutionMapper.ToEntity(dto);
 
         _context.Institutions.Add(institution);
         await _context.SaveChangesAsync();
 
-        var adminUser = new AppUser
-        {
-            UserName = dto.AdminUsername.Trim(),
-            FullName = dto.AdminFullName.Trim(),
-            Role = UserRoleValues.ToStoredValue(UserRole.Admin),
-            InstitutionId = institution.Id
-        };
+        var adminUser = InstitutionMapper.ToAdminUser(dto, institution.Id);
 
         var result = await _userManager.CreateAsync(adminUser, dto.AdminPassword);
         if (!result.Succeeded)
@@ -111,16 +82,7 @@ public class InstitutionService : IInstitutionService
             throw new ServiceException(ServiceErrorKind.BadRequest, errors: result.Errors.Select(IdentityErrorLocalizer.Localize).ToList());
         }
 
-        return new InstitutionDto
-            {
-                Id = institution.Id,
-                Name = institution.Name,
-                AdminUsername = institution.AdminUsername,
-                CreatedAt = institution.CreatedAt,
-                UserCount = 1,
-                DepartmentCount = 0,
-                Logo = institution.Logo
-            };
+        return InstitutionMapper.ToDto(institution, 1, 0);
     }
 
     public async Task<InstitutionDto> UpdateAsync(
@@ -140,21 +102,11 @@ public class InstitutionService : IInstitutionService
         if (institution is null)
             throw new ServiceException(ServiceErrorKind.NotFound);
 
-        if (!string.IsNullOrWhiteSpace(dto.Name))
-            institution.Name = dto.Name.Trim();
-        if (dto.Logo is not null)
-            institution.Logo = dto.Logo == "" ? null : dto.Logo;
+        InstitutionMapper.ApplyUpdate(institution, dto);
 
         await _context.SaveChangesAsync();
 
-        return new InstitutionDto
-            {
-                Id = institution.Id,
-                Name = institution.Name,
-                AdminUsername = institution.AdminUsername,
-                CreatedAt = institution.CreatedAt,
-                Logo = institution.Logo
-            };
+        return InstitutionMapper.ToDto(institution);
     }
 
     public async Task DeleteAsync(Guid id, Guid callerId)

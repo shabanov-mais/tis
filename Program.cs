@@ -6,6 +6,7 @@ using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using System.Threading.RateLimiting;
 using TaskApi.Data;
+using TaskApi.Mappers;
 using TaskApi.Services.Exceptions;
 using TaskApi.Services.Implementations;
 using TaskApi.Services.Interfaces;
@@ -487,13 +488,11 @@ namespace TaskApi
                     var (tip, desc) = AuditMap(m, path);
 
                     var db = ctx.RequestServices.GetRequiredService<AppDbContext>();
-                    db.ActivityLogs.Add(new ActivityLogItem
-                    {
-                        Type = tip,
-                        UserFullName = u.FindFirst("fullName")?.Value ?? u.Identity!.Name ?? "",
-                        UserLogin = u.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value ?? "",
-                        Description = desc
-                    });
+                    db.ActivityLogs.Add(ActivityLogMapper.ToEntity(
+                        tip,
+                        u.FindFirst("fullName")?.Value ?? u.Identity!.Name ?? "",
+                        u.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value ?? "",
+                        desc));
                     await db.SaveChangesAsync();
                 }
                 catch { /* audit uğursuzluğu əsas sorğunu pozmamalıdır */ }

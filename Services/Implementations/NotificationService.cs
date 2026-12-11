@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using TaskApi.Data;
+using TaskApi.Mappers;
 using TaskApi.Services.Interfaces;
 
 namespace TaskApi.Services.Implementations;
@@ -19,7 +20,7 @@ public class NotificationService : INotificationService
         var notifications = await query
             .OrderByDescending(n => n.CreatedAt)
             .ToListAsync();
-        return notifications.Select(ToDto).ToList();
+        return notifications.Select(NotificationMapper.ToDto).ToList();
     }
 
     public Task<int> GetUnreadCountAsync(Guid userId) =>
@@ -58,23 +59,10 @@ public class NotificationService : INotificationService
         notification.IsRead = isRead;
         notification.ReadAt = isRead ? DateTime.UtcNow : null;
         await _context.SaveChangesAsync();
-        return ToDto(notification);
+        return NotificationMapper.ToDto(notification);
     }
 
     private Task<UserNotification?> FindMineAsync(Guid id, Guid userId) =>
         _context.UserNotifications
             .FirstOrDefaultAsync(n => n.Id == id && n.UserId == userId);
-
-    private static UserNotificationDto ToDto(UserNotification notification) => new()
-    {
-        Id = notification.Id,
-        Type = notification.Type,
-        Title = notification.Title,
-        Message = notification.Message,
-        CreatedAt = notification.CreatedAt,
-        IsRead = notification.IsRead,
-        ReadAt = notification.ReadAt,
-        RelatedEntityType = notification.RelatedEntityType,
-        RelatedEntityId = notification.RelatedEntityId
-    };
 }
